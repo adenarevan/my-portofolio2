@@ -23,7 +23,7 @@ export default function BlogPage() {
   const [attempt, setAttempt] = useState(0);
   const resultsRef = useRef(null), changed = useRef(false);
   const invalidSearch = Boolean(search.trim()) && !searchWords(search).length;
-  usePageMeta('Blog', t.intro);
+  usePageMeta('Blog', t.intro, Boolean(search || tag || boundary));
   useEffect(() => { setInput(search); }, [search]);
   useEffect(() => { let active = true; loadBlogTopics().then(tags => { if (active) setTopics(tags); }).catch(() => {}); return () => { active = false; }; }, []);
   useEffect(() => {

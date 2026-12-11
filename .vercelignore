@@ -1,0 +1,16 @@
+.git/
+.vercel/
+node_modules/
+**/node_modules/
+dist/
+dist-ssr/
+.taste-skill/
+.github/
+functions/
+scripts/
+tests/
+docs/
+.env
+.env.*
+!.env.example
+*.log

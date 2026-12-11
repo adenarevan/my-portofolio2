@@ -39,7 +39,7 @@ export async function loadBlogTopics() {
 }
 
 export async function loadPost(id) {
-  if (!db) return null;
+  if (!db) throw new Error('blog/not-configured');
   const snapshot = await getDoc(doc(db, 'portfolioPosts', id));
   return snapshot.exists() && snapshot.data().status === 'published' ? postFromDocument(snapshot) : null;
 }

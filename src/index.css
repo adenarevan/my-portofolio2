@@ -255,11 +255,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .contact-email { font-size: 46px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .name-mask > span { animation: name-enter 1s var(--ease) both; }
-  .name-mask:last-child > span { animation-delay: 100ms; }
-  .hero-role, .hero-intro > p:last-child, .hero-actions, .site-header > .wordmark, .navigation > a, .header-actions { animation: rise-in .8s var(--ease) both; animation-delay: 160ms; }
-  .hero-intro > p:last-child { animation-delay: 230ms; }
-  .hero-actions { animation-delay: 300ms; }
   .navigation > a:nth-child(2) { animation-delay: 230ms; }
   .navigation > a:nth-child(3) { animation-delay: 300ms; }
   [data-reveal].is-visible { animation: rise-in .8s var(--ease) both; }
@@ -268,7 +263,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .about-photo.is-visible img { animation: portrait-drift 14s ease-in-out infinite alternate; }
   .project-screen > img { animation: preview-enter .5s var(--ease); }
   .restaurant-repos a, .archive-filters button, .service-choice { transition: transform .25s var(--ease); }
-  @keyframes name-enter { from { transform: translateY(110%); } to { transform: translateY(0); } }
   @keyframes rise-in { from { opacity: .25; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes project-enter { from { opacity: .3; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
   @keyframes photo-enter { from { opacity: .3; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }

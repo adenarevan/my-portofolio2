@@ -1,0 +1,152 @@
+import { profile, projects, copy } from '../src/components/portfolioContent.js';
+import { bodyText } from '../src/lib/richText.js';
+import { escapeHtml, HOME_DESCRIPTIONS, pageMetadata, renderMetadata, resolveSiteUrl, isoDate } from '../src/lib/seo.js';
+import { resolveFirebaseConfig } from '../src/lib/firebaseConfig.js';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import HomeHero from '../src/components/HomeHero.js';
+
+export function renderPageHtml(template, metadata, content = '') {
+  const initialContent = content.startsWith('<div class="initial-home">') ? content : `<div class="initial-page">${content}</div>`;
+  return template
+    .replace(/<title>[\s\S]*?<\/title>/gi, '')
+    .replace(/<(?:meta|link)\b[^>]*\bdata-page-meta\b[^>]*>/gi, '')
+    .replace(/<script\b[^>]*id="page-schema"[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace('</head>', () => `    ${renderMetadata(metadata)}\n  </head>`)
+    .replace(/<div id="root">[\s\S]*<\/div>/, () => `<div id="root">${initialContent}</div>`);
+}
+
+export function renderHomeContent() {
+  const t = copy.id;
+  const header = `<header class="site-header"><a class="wordmark" href="#home" aria-label="Adena Reis Vanrika, home">arv<span>.</span></a><nav class="navigation" aria-label="${t.navigation}">${t.nav.map(link => `<a href="${link.href}">${link.label}</a>`).join('')}</nav><div class="header-actions"><div class="language-switch" aria-label="${t.language}"><button type="button" aria-pressed="true">ID</button><span aria-hidden="true">/</span><button type="button" aria-pressed="false">EN</button></div><a class="header-login" href="/login">Login</a><a class="header-contact" href="#contact">${t.talk}</a><a class="menu-toggle" href="#portfolio">Menu</a></div></header>`;
+  return `<div class="initial-home"><a class="skip-link" href="#main">${t.skip}</a>${header}<main id="main">${renderToStaticMarkup(createElement(HomeHero))}<section class="work section-space frame" id="portfolio"><div class="section-heading"><h2>${escapeHtml(t.workTitle)}</h2><p>${escapeHtml(t.workIntro)}</p></div><div class="initial-projects">${projects.map(project => `<article><h3><a href="${escapeHtml(project.url)}">${escapeHtml(project.title)}</a></h3><p>${escapeHtml(project.description.id)}</p></article>`).join('')}</div></section><section class="section-space frame" id="about"><h2>${escapeHtml(t.aboutTitle)}</h2><p>${escapeHtml(t.aboutDescription)}</p></section><section class="section-space frame" id="services"><h2>${t.servicesTitle}</h2><p>${t.servicesIntro}</p></section><section class="section-space frame" id="contact"><h2>${t.contactTitle}</h2><p><a class="text-link" href="mailto:${escapeHtml(profile.email)}">${escapeHtml(profile.email)}</a></p><a class="text-link" href="/blog">Blog</a></section></main></div>`;
+}
+
+function decodeValue(value) {
+  if ('stringValue' in value) return value.stringValue;
+  if ('timestampValue' in value) return value.timestampValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if (value.arrayValue) return (value.arrayValue.values || []).map(decodeValue);
+  if (value.mapValue) return decodeFields(value.mapValue.fields);
+  return null;
+}
+const decodeFields = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+const decodePost = document => ({ ...decodeFields(document.fields), id: document.name.split('/').at(-1), documentName: document.name });
+
+// Anonymous REST reads obey the same Firestore rules as public visitors.
+// No service account, admin privileges, authentication cookies, or writes.
+export function createPublicBlogReader({ env = {}, fetchImpl = fetch } = {}) {
+  const config = resolveFirebaseConfig(env);
+  const base = `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents`;
+  async function request(url, options = {}) {
+    if (!config.projectId || !config.apiKey || env.VITE_FIREBASE_EMULATORS === 'true') throw new Error('Public blog is not configured');
+    return fetchImpl(`${url}?key=${encodeURIComponent(config.apiKey)}`, { ...options, signal: AbortSignal.timeout(8000) });
+  }
+  return {
+    async post(id) {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
+      const response = await request(`${base}/portfolioPosts/${encodeURIComponent(id)}`);
+      // A missing document and a private draft can both be denied by public rules.
+      if ([403, 404].includes(response.status)) return null;
+      if (!response.ok) throw new Error('Public article unavailable');
+      const post = decodePost(await response.json());
+      return post.status === 'published' ? post : null;
+    },
+    async posts({ limit = 9, cursor = null, sitemap = false } = {}) {
+      const structuredQuery = {
+        from: [{ collectionId: 'portfolioPosts' }],
+        where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'published' } } },
+        orderBy: [{ field: { fieldPath: 'publishedAt' }, direction: 'DESCENDING' }, { field: { fieldPath: '__name__' }, direction: 'DESCENDING' }],
+        limit: Math.min(20, limit),
+        ...(sitemap ? { select: { fields: ['status', 'publishedAt', 'updatedAt'].map(fieldPath => ({ fieldPath })) } } : {}),
+        ...(cursor ? { startAt: { values: [{ timestampValue: cursor.publishedAt }, { referenceValue: cursor.documentName }], before: false } } : {}),
+      };
+      const response = await request(`${base}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }) });
+      if (!response.ok) throw new Error('Public blog unavailable');
+      return (await response.json()).filter(row => row.document).map(row => decodePost(row.document)).filter(post => post.status === 'published');
+    },
+  };
+}
+
+export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader({ env }), getTemplate } = {}) {
+  return async (request, response) => {
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      response.statusCode = 405; response.setHeader('Allow', 'GET, HEAD'); response.end(); return;
+    }
+    const url = new URL(request.url, 'http://localhost');
+    const path = (url.searchParams.get('path') || url.pathname).replace(/\/$/, '') || '/';
+    const siteUrl = resolveSiteUrl(env);
+    let status = 200, content = '', options = { path, siteUrl };
+    try {
+      if (path === '/') content = renderHomeContent();
+      else if (path === '/blog') {
+        options.title = 'Blog'; options.description = 'Tentang pengembangan web, hal yang saya pelajari, dan proses di balik proyek.';
+        options.noIndex = ['q', 'tag', 'after', 'before', 'page'].some(key => url.searchParams.has(key));
+        const posts = await reader.posts();
+        content = `<main class="blog-page frame"><h1>Catatan &amp; tulisan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="/blog/${encodeURIComponent(post.id)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
+      } else if (/^\/blog\/[^/]+$/.test(path)) {
+        const post = await reader.post(path.slice('/blog/'.length));
+        if (post) {
+          options.post = post;
+          content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>Ditulis oleh ${escapeHtml(profile.name)}</p>${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${bodyText(post.body || '').split(/\n\s*\n/).filter(Boolean).map(text => `<p>${escapeHtml(text)}</p>`).join('')}</article><a href="/blog">Kembali ke blog</a></main>`;
+        } else status = 404;
+      } else if (['/login', '/admin', '/admin/bot'].includes(path)) {
+        options = { ...options, title: path === '/login' ? 'Masuk untuk menulis' : 'Editor blog', description: 'Ruang pribadi pengelola blog Adena Reis Vanrika.', noIndex: true };
+      } else status = 404;
+    } catch {
+      status = 503;
+      // A temporary outage asks crawlers to retry, rather than removing the URL.
+      options = { path, siteUrl, title: 'Blog sementara tidak tersedia', description: 'Silakan coba kembali beberapa saat lagi.' };
+      content = '<main class="frame"><h1>Blog sementara tidak tersedia</h1><p>Silakan coba kembali beberapa saat lagi.</p></main>';
+      response.setHeader('Retry-After', '60');
+    }
+    if (status === 404) {
+      options = { ...options, title: 'Halaman tidak tersedia', description: 'Halaman ini belum diterbitkan atau sudah tidak tersedia.', noIndex: true };
+      content = '<main class="frame"><h1>Halaman tidak tersedia</h1><a href="/">Kembali ke portofolio</a></main>';
+    }
+    response.statusCode = status;
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    // Withdrawing a post should take effect on the next request.
+    response.setHeader('Cache-Control', 'no-store');
+    if (options.noIndex) response.setHeader('X-Robots-Tag', 'noindex, follow');
+    const html = renderPageHtml(await getTemplate(), pageMetadata(options), content);
+    response.end(request.method === 'HEAD' ? undefined : html);
+  };
+}
+
+export function createSitemapHandler({ env = {}, reader = createPublicBlogReader({ env }) } = {}) {
+  return async (request, response) => {
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      response.statusCode = 405; response.setHeader('Allow', 'GET, HEAD'); response.end(); return;
+    }
+    const siteUrl = resolveSiteUrl(env);
+    try {
+      if (!siteUrl) throw new Error('SITE_URL required');
+      const entries = [{ path: '/' }, { path: '/blog' }];
+      let cursor = null;
+      do {
+        const posts = await reader.posts({ limit: 20, cursor, sitemap: true });
+        for (const post of posts) entries.push({ path: `/blog/${encodeURIComponent(post.id)}`, lastmod: isoDate(post.updatedAt || post.publishedAt) });
+        cursor = posts.length === 20 ? posts.at(-1) : null;
+        if (entries.length > 50000) throw new Error('Sitemap index required');
+      } while (cursor);
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.map(entry => `  <url><loc>${escapeHtml(siteUrl + entry.path)}</loc>${entry.lastmod ? `<lastmod>${entry.lastmod}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`;
+      response.statusCode = 200;
+      response.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      response.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
+      response.end(request.method === 'HEAD' ? undefined : xml);
+    } catch {
+      response.statusCode = 503;
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      response.setHeader('Cache-Control', 'no-store'); response.setHeader('Retry-After', '60');
+      response.end(request.method === 'HEAD' ? undefined : 'Sitemap sementara tidak tersedia. Periksa SITE_URL dan akses blog publik.');
+    }
+  };
+}
+
+export function robotsText(siteUrl) {
+  // Login/admin are crawlable so their noindex response can actually be read.
+  return `User-agent: *\nAllow: /\nDisallow: /api/\n${siteUrl ? `\nSitemap: ${siteUrl}/sitemap.xml\n` : ''}`;
+}
+
+export const homeMetadata = siteUrl => pageMetadata({ siteUrl, description: HOME_DESCRIPTIONS.id });

@@ -49,6 +49,10 @@ Screenshot merupakan tampilan website pada tanggal pengecekan, bukan feed live. 
 - Menu ponsel menutup melalui tautan atau Escape. Bahasa tersimpan di local storage ketika tersedia.
 - Email dan tautan sosial menggunakan kontak yang sudah ada dalam proyek. WhatsApp menggunakan format internasional.
 
+## SEO
+
+SEO memakai domain utama **https://www.myadenarevan.site**: metadata per halaman/artikel, canonical, Open Graph/Twitter Card, JSON-LD, HTML awal untuk crawler, sitemap artikel published yang dinamis, dan status 404/noindex untuk halaman yang tidak tersedia. Lihat [implementasi, pengujian, dan langkah Google Search Console](docs/seo.md). Jalankan `npm run test:seo` untuk pemeriksaan otomatis.
+
 ## Font
 
 Font disimpan lokal. Lisensi SIL Open Font License tersedia di `public/fonts/OFL-Barlow.txt` dan `public/fonts/OFL-BarlowCondensed.txt`.

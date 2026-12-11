@@ -1,13 +1,16 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../contexts/useLanguage';
+import { usePageMeta } from '../hooks/usePageMeta';
 import portrait from '../assets/gua.jpeg';
+import HomeHero from './HomeHero.js';
 import { copy, projects, profile, repositories } from './portfolioContent';
 
 const BlogSection = lazy(() => import('./blog/BlogSection'));
 
 export default function LandingPage() {
   const { language, setLanguage } = useLanguage();
+  usePageMeta();
   const t = copy[language];
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeProject, setActiveProject] = useState(0);
@@ -83,10 +86,7 @@ export default function LandingPage() {
         </div>
       </header>
       <main id="main">
-        <section className="hero frame" id="home" aria-labelledby="hero-title">
-          <h1 id="hero-title" className="hero-name"><span className="name-mask"><span>ADENA REIS</span></span><span className="name-mask"><span>VANRIKA</span></span></h1>
-          <div className="hero-bottom"><div className="hero-intro"><p className="hero-role">Full-stack web developer</p><p>{t.heroDescription}</p></div><div className="hero-actions"><a className="button" href="#portfolio">{t.seeWork}<span aria-hidden="true">↗</span></a><a className="text-link" href={profile.github} target="_blank" rel="noreferrer">GitHub</a></div></div>
-        </section>
+        <HomeHero language={language} />
         <section className="work section-space frame" id="portfolio" aria-labelledby="work-title">
           <div className="section-heading" data-reveal><h2 id="work-title">{t.workTitle}</h2><p>{t.workIntro}</p></div>
           <div className="project-layout"><div className="project-index">

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import LandingPage from './components/LandingPage';
+import PageLoading from './components/PageLoading';
+import { usePageMeta } from './hooks/usePageMeta';
 import './blog.css';
 
 const BlogPage = lazy(() => import('./pages/BlogPage'));
@@ -8,6 +10,11 @@ const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const TrendingBotPage = lazy(() => import('./pages/TrendingBotPage'));
+
+function RouteError() {
+  usePageMeta('Halaman tidak tersedia', 'Halaman yang Anda cari tidak tersedia. Kembali ke portofolio Adena Reis Vanrika.', true);
+  return <div className="route-error frame"><h1>Halaman tidak tersedia</h1><Link className="text-link" to="/">Kembali ke portofolio</Link></div>;
+}
 
 function Layout() {
   const location = useLocation();
@@ -18,12 +25,12 @@ function Layout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [location.pathname, location.hash]);
-  return <Suspense fallback={<p className="route-loading" role="status">Loading…</p>}><Outlet /></Suspense>;
+  return <Suspense fallback={<PageLoading />}><Outlet /></Suspense>;
 }
 
 const router = createBrowserRouter([{
   element: <Layout />,
-  errorElement: <div className="route-error frame"><h1>Halaman tidak tersedia</h1><Link className="text-link" to="/">Kembali ke portofolio</Link></div>,
+  errorElement: <RouteError />,
   children: [
     { path: '/', element: <LandingPage /> },
     { path: '/blog', element: <BlogPage /> },

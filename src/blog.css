@@ -1,4 +1,3 @@
-.route-loading { padding: 80px var(--gutter); }
 .route-error { min-height: 100svh; padding-block: 100px; }
 .route-error h1 { font-family: var(--display); font-size: 64px; margin-bottom: 28px; }
 .header-login { padding-block: 12px; }
@@ -483,3 +482,10 @@
   .bot-layout .admin-section-nav { flex-direction: row; flex-wrap: wrap; }
   .bot-days .bot-check { min-height: 44px; }
 }
+.page-placeholder { min-height: 100svh; background: var(--paper); color: var(--paper-ink); }
+.placeholder-content { max-width: 1000px; margin-inline: auto; padding-block: 72px; }
+.placeholder-title, .placeholder-description, .placeholder-section { background: #dce0e0; }
+.placeholder-title { width: min(80%, 580px); height: clamp(48px, 7vw, 84px); margin-bottom: 40px; }
+.placeholder-description { width: 100%; height: 18px; margin-bottom: 18px; }
+.placeholder-short { width: 65%; }
+.placeholder-section { width: 45%; height: 32px; margin-block: 72px 32px; }
