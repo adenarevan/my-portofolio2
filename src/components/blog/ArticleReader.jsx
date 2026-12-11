@@ -14,6 +14,7 @@ import { readerCopy } from './readerCopy';
 import { archiveCopy } from './archiveCopy';
 import ArticleContext from './ArticleContext';
 import LatestReading from './LatestReading';
+import { articlePath } from '../../lib/articleUrls';
 
 export default function ArticleReader({ post }) {
   const { language } = useLanguage(); const t = readerCopy[language], a = archiveCopy[language];
@@ -40,7 +41,7 @@ export default function ArticleReader({ post }) {
   return <article className="article-reader" style={{ '--article-font-size': `${size}px` }}>
     <header className="article-heading"><h1>{post.title}</h1><div className="article-meta"><time dateTime={post.publishedAt?.toDate?.().toISOString()}>{postDate(post.publishedAt, language)}</time><span>{readingMinutes(post.body)} {blogCopy[language].minutes}</span>{post.tag && <Link to={`/blog?tag=${encodeURIComponent(post.tag)}`}>{post.tag}</Link>}</div>{post.excerpt && <p className="article-excerpt">{post.excerpt}</p>}<ReaderTools post={post} size={size} onSize={resize} t={t} /></header>
     <div className="article-reading-layout has-sidebars"><ReadingRail headings={structure.headings} bodyRef={bodyRef} t={t}><LatestReading posts={recent} t={a} minutes={blogCopy[language].minutes} /></ReadingRail><div className="article-main"><ArticleImage image={image} fallback={defaultArticleImage(post)} cover /><div ref={bodyRef} className="article-text"><PostBody body={post.body} omitCover anchors /></div></div><ArticleContext topics={[...new Set([...(post.tag ? [post.tag] : []), ...topics])]} tag={post.tag} t={a} /></div>
-    {related.length > 0 && <section className="related-reading" aria-labelledby="related-heading"><h2 id="related-heading">{t.related}</h2><div className="related-reading-list" data-count={related.length} style={{ '--related-count': related.length }}>{related.map(other => <article key={other.id}><Link className="related-story" to={`/blog/${other.id}`} aria-label={`${t.read}: ${other.title}`}><ArticleImage image={articleOutline(other.body).cover || defaultArticleImage(other)} compact /><div><h3>{other.title}</h3><p>{readingMinutes(other.body)} {blogCopy[language].minutes}{other.tag ? ` · ${other.tag}` : ''}</p></div></Link></article>)}</div></section>}
+    {related.length > 0 && <section className="related-reading" aria-labelledby="related-heading"><h2 id="related-heading">{t.related}</h2><div className="related-reading-list" data-count={related.length} style={{ '--related-count': related.length }}>{related.map(other => <article key={other.id}><Link className="related-story" to={articlePath(other)} aria-label={`${t.read}: ${other.title}`}><ArticleImage image={articleOutline(other.body).cover || defaultArticleImage(other)} compact /><div><h3>{other.title}</h3><p>{readingMinutes(other.body)} {blogCopy[language].minutes}{other.tag ? ` · ${other.tag}` : ''}</p></div></Link></article>)}</div></section>}
   </article>;
 }
 ArticleReader.propTypes = { post: PropTypes.object.isRequired };

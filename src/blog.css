@@ -18,6 +18,7 @@
 .post-row-bottom > a:only-child { margin-left: auto; }
 .blog-shell { min-height: 100svh; background: var(--paper); color: var(--paper-ink); display: flex; flex-direction: column; }
 .blog-shell > main { flex: 1; }
+.blog-header nav, .blog-footer nav, .footer-bottom nav { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 
 /* The archive stays bounded as it grows; the article's margins carry navigation. */
 .blog-discovery { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-bottom: 56px; padding: 28px; background: var(--field); }

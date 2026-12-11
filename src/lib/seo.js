@@ -2,6 +2,7 @@ import { profile } from '../components/portfolioContent.js';
 import { articleOutline } from './articleReading.js';
 import { defaultArticleImage } from './articleMedia.js';
 import { bodyText } from './richText.js';
+import { articlePath } from './articleUrls.js';
 
 export const SITE_NAME = profile.name;
 export const DEFAULT_SITE_URL = 'https://www.myadenarevan.site';
@@ -37,21 +38,24 @@ export function isoDate(timestamp) {
 export function pageMetadata({ path = '/', title, description, noIndex = false, post, language = 'id', siteUrl = '' } = {}) {
   const pathname = (path.split(/[?#]/)[0] || '/').replace(/\/+$/, '') || '/';
   const home = pathname === '/';
-  const canonical = absoluteUrl(pathname, siteUrl);
   const article = post?.status === 'published' ? post : null;
+  const canonical = absoluteUrl(article ? articlePath(article) : pathname, siteUrl);
   const image = article && (articleOutline(article.body || '').cover || defaultArticleImage(article));
   const imageUrl = absoluteUrl(image?.src || DEFAULT_IMAGE, siteUrl);
   const imageAlt = image?.alt || (image?.src ? `Sampul artikel ${article.title}` : DEFAULT_IMAGE_ALT);
   const text = description || article?.metaDescription || article?.excerpt || (article ? bodyText(article.body || '').replace(/\s+/g, ' ').slice(0, 160) : HOME_DESCRIPTIONS[language]);
   const pageTitle = title || article?.title;
   const fullTitle = home ? HOME_TITLE : `${pageTitle || 'Blog'} | ${SITE_NAME}`;
-  const author = { '@type': 'Person', '@id': absoluteUrl('/#person', siteUrl), name: SITE_NAME, url: absoluteUrl('/', siteUrl), sameAs: [profile.github, profile.linkedin] };
+  const author = { '@type': 'Person', '@id': absoluteUrl('/#person', siteUrl), name: SITE_NAME, url: absoluteUrl('/about', siteUrl), sameAs: [profile.github, profile.linkedin] };
   const schemas = [];
   if (!noIndex && siteUrl) {
     if (home) {
       schemas.push({ ...author, jobTitle: 'Full-stack Web Developer', homeLocation: { '@type': 'City', name: 'Jakarta' }, knowsAbout: ['React', 'Next.js', 'TypeScript', 'Laravel', 'Web development'] });
       schemas.push({ '@type': 'WebSite', '@id': absoluteUrl('/#website', siteUrl), url: canonical, name: SITE_NAME, inLanguage: ['id', 'en'], publisher: { '@id': author['@id'] } });
       schemas.push({ '@type': 'ProfilePage', '@id': `${canonical}#webpage`, url: canonical, name: fullTitle, description: text, mainEntity: { '@id': author['@id'] } });
+    } else if (['/about', '/contact'].includes(pathname)) {
+      schemas.push(author);
+      schemas.push({ '@type': pathname === '/about' ? 'AboutPage' : 'ContactPage', url: canonical, name: fullTitle, description: text, mainEntity: { '@id': author['@id'] }, ...(pathname === '/contact' ? { publisher: { ...author, email: profile.email } } : {}) });
     } else if (article) {
       schemas.push({ '@type': 'BlogPosting', '@id': `${canonical}#article`, url: canonical, mainEntityOfPage: canonical, headline: article.title, description: text, ...(imageUrl ? { image: [imageUrl] } : {}), author, publisher: author, datePublished: isoDate(article.publishedAt), dateModified: isoDate(article.updatedAt || article.publishedAt), ...(article.tag ? { articleSection: article.tag } : {}) });
       schemas.push({ '@type': 'BreadcrumbList', itemListElement: [

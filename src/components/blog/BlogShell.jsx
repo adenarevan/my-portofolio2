@@ -10,11 +10,11 @@ export default function BlogShell({ children, editor = false }) {
     <a className="skip-link" href="#blog-main">{language === 'id' ? 'Langsung ke konten' : 'Skip to content'}</a>
     <header className="blog-header frame">
       <Link className="wordmark" to="/" aria-label="Adena Reis Vanrika">arv<span>.</span></Link>
-      <nav aria-label={language === 'id' ? 'Navigasi blog' : 'Blog navigation'}><Link to="/">{t.home}</Link><Link to="/blog">{t.blog}</Link></nav>
+      <nav aria-label={language === 'id' ? 'Navigasi blog' : 'Blog navigation'}><Link to="/">{t.home}</Link><Link to="/blog">{t.blog}</Link><Link to="/about">{language === 'id' ? 'Tentang' : 'About'}</Link><Link to="/contact">{language === 'id' ? 'Kontak' : 'Contact'}</Link></nav>
       <div className="blog-header-actions"><div className="language-switch" aria-label={language === 'id' ? 'Bahasa' : 'Language'}><button type="button" aria-pressed={language === 'id'} onClick={() => setLanguage('id')}>ID</button><span aria-hidden="true">/</span><button type="button" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>EN</button></div>{!editor && <Link className="text-link" to="/login">{t.login}</Link>}</div>
     </header>
     <main id="blog-main">{children}</main>
-    {!editor && <footer className="blog-footer frame"><span>© {new Date().getFullYear()} Adena Reis Vanrika</span><Link to="/">{t.home}</Link></footer>}
+    {!editor && <footer className="blog-footer frame"><span>© {new Date().getFullYear()} Adena Reis Vanrika</span><nav aria-label={language === 'id' ? 'Navigasi footer' : 'Footer navigation'}><Link to="/about">{language === 'id' ? 'Tentang' : 'About'}</Link><Link to="/contact">{language === 'id' ? 'Kontak' : 'Contact'}</Link><Link to="/">{t.home}</Link></nav></footer>}
   </div>;
 }
 BlogShell.propTypes = { children: PropTypes.node.isRequired, editor: PropTypes.bool };

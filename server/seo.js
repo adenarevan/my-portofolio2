@@ -5,9 +5,12 @@ import { resolveFirebaseConfig } from '../src/lib/firebaseConfig.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HomeHero from '../src/components/HomeHero.js';
+import { articlePath, resolveArticle } from '../src/lib/articleUrls.js';
+import SitePage from '../src/components/SitePage.js';
+import { sitePage } from '../src/lib/sitePages.js';
 
 export function renderPageHtml(template, metadata, content = '') {
-  const initialContent = content.startsWith('<div class="initial-home">') ? content : `<div class="initial-page">${content}</div>`;
+  const initialContent = content.startsWith('<div class="initial-home">') || content.startsWith('<div class="info-shell">') ? content : `<div class="initial-page">${content}</div>`;
   return template
     .replace(/<title>[\s\S]*?<\/title>/gi, '')
     .replace(/<(?:meta|link)\b[^>]*\bdata-page-meta\b[^>]*>/gi, '')
@@ -43,14 +46,26 @@ export function createPublicBlogReader({ env = {}, fetchImpl = fetch } = {}) {
     return fetchImpl(`${url}?key=${encodeURIComponent(config.apiKey)}`, { ...options, signal: AbortSignal.timeout(8000) });
   }
   return {
-    async post(id) {
-      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
-      const response = await request(`${base}/portfolioPosts/${encodeURIComponent(id)}`);
-      // A missing document and a private draft can both be denied by public rules.
-      if ([403, 404].includes(response.status)) return null;
-      if (!response.ok) throw new Error('Public article unavailable');
-      const post = decodePost(await response.json());
-      return post.status === 'published' ? post : null;
+    async post(key) {
+      return resolveArticle(key, {
+        byId: async id => {
+          const response = await request(`${base}/portfolioPosts/${encodeURIComponent(id)}`);
+          // A missing document and a private draft can both be denied by public rules.
+          if ([403, 404].includes(response.status)) return null;
+          if (!response.ok) throw new Error('Public article unavailable');
+          return decodePost(await response.json());
+        },
+        bySlug: async slug => {
+          const structuredQuery = {
+            from: [{ collectionId: 'portfolioPosts' }],
+            where: { compositeFilter: { op: 'AND', filters: ['status', 'slug'].map(field => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: field === 'status' ? 'published' : slug } } })) } },
+            limit: 2,
+          };
+          const response = await request(`${base}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }) });
+          if (!response.ok) throw new Error('Public article unavailable');
+          return (await response.json()).filter(row => row.document).map(row => decodePost(row.document));
+        },
+      });
     },
     async posts({ limit = 9, cursor = null, sitemap = false } = {}) {
       const structuredQuery = {
@@ -58,7 +73,7 @@ export function createPublicBlogReader({ env = {}, fetchImpl = fetch } = {}) {
         where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'published' } } },
         orderBy: [{ field: { fieldPath: 'publishedAt' }, direction: 'DESCENDING' }, { field: { fieldPath: '__name__' }, direction: 'DESCENDING' }],
         limit: Math.min(20, limit),
-        ...(sitemap ? { select: { fields: ['status', 'publishedAt', 'updatedAt'].map(fieldPath => ({ fieldPath })) } } : {}),
+        ...(sitemap ? { select: { fields: ['status', 'slug', 'publishedAt', 'updatedAt'].map(fieldPath => ({ fieldPath })) } } : {}),
         ...(cursor ? { startAt: { values: [{ timestampValue: cursor.publishedAt }, { referenceValue: cursor.documentName }], before: false } } : {}),
       };
       const response = await request(`${base}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }) });
@@ -79,14 +94,28 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
     let status = 200, content = '', options = { path, siteUrl };
     try {
       if (path === '/') content = renderHomeContent();
-      else if (path === '/blog') {
+      else if (['/about', '/contact'].includes(path)) {
+        const kind = path.slice(1), page = sitePage(kind);
+        options.title = page.title; options.description = page.description;
+        content = renderToStaticMarkup(createElement(SitePage, { kind }));
+      } else if (path === '/blog') {
         options.title = 'Blog'; options.description = 'Tentang pengembangan web, hal yang saya pelajari, dan proses di balik proyek.';
         options.noIndex = ['q', 'tag', 'after', 'before', 'page'].some(key => url.searchParams.has(key));
         const posts = await reader.posts();
-        content = `<main class="blog-page frame"><h1>Catatan &amp; tulisan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="/blog/${encodeURIComponent(post.id)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
+        content = `<main class="blog-page frame"><h1>Catatan &amp; tulisan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
       } else if (/^\/blog\/[^/]+$/.test(path)) {
         const post = await reader.post(path.slice('/blog/'.length));
         if (post) {
+          const canonicalPath = articlePath(post);
+          if (path !== canonicalPath) {
+            const query = new URLSearchParams(url.searchParams);
+            query.delete('path');
+            response.statusCode = 301;
+            response.setHeader('Location', canonicalPath + (query.size ? `?${query}` : ''));
+            response.setHeader('Cache-Control', 'no-store');
+            response.end(); return;
+          }
+          options.path = canonicalPath;
           options.post = post;
           content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>Ditulis oleh ${escapeHtml(profile.name)}</p>${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${bodyText(post.body || '').split(/\n\s*\n/).filter(Boolean).map(text => `<p>${escapeHtml(text)}</p>`).join('')}</article><a href="/blog">Kembali ke blog</a></main>`;
         } else status = 404;
@@ -104,6 +133,7 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
       options = { ...options, title: 'Halaman tidak tersedia', description: 'Halaman ini belum diterbitkan atau sudah tidak tersedia.', noIndex: true };
       content = '<main class="frame"><h1>Halaman tidak tersedia</h1><a href="/">Kembali ke portofolio</a></main>';
     }
+    if (status === 200 && content && !['/about', '/contact'].includes(path)) content += '<footer class="frame"><nav aria-label="Navigasi footer"><a class="text-link" href="/about">Tentang Adena</a> <a class="text-link" href="/contact">Kontak</a> <a class="text-link" href="/blog">Blog</a></nav></footer>';
     response.statusCode = status;
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     // Withdrawing a post should take effect on the next request.
@@ -122,11 +152,11 @@ export function createSitemapHandler({ env = {}, reader = createPublicBlogReader
     const siteUrl = resolveSiteUrl(env);
     try {
       if (!siteUrl) throw new Error('SITE_URL required');
-      const entries = [{ path: '/' }, { path: '/blog' }];
+      const entries = [{ path: '/' }, { path: '/blog' }, { path: '/about' }, { path: '/contact' }];
       let cursor = null;
       do {
         const posts = await reader.posts({ limit: 20, cursor, sitemap: true });
-        for (const post of posts) entries.push({ path: `/blog/${encodeURIComponent(post.id)}`, lastmod: isoDate(post.updatedAt || post.publishedAt) });
+        for (const post of posts) entries.push({ path: articlePath(post), lastmod: isoDate(post.updatedAt || post.publishedAt) });
         cursor = posts.length === 20 ? posts.at(-1) : null;
         if (entries.length > 50000) throw new Error('Sitemap index required');
       } while (cursor);

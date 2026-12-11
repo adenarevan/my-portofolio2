@@ -8,13 +8,19 @@ Domain canonical: **https://www.myadenarevan.site**. Nilai bawaan ada di `src/li
 - JSON-LD `Person`, `WebSite`, `ProfilePage`, `CollectionPage`, `BlogPosting`, dan breadcrumb memakai profil serta data artikel asli. Tanggal publikasi/perubahan diambil dari Firestore.
 - Build menyertakan metadata dan ringkasan portofolio di HTML beranda. React menggantinya dengan tampilan interaktif saat dimuat.
 - Beranda langsung menyajikan navigasi dan hero asli lewat HTML. Komponen `HomeHero.js` dipakai bersama oleh server dan React agar nama, deskripsi, tombol, serta ukurannya sama sebelum dan sesudah JavaScript siap. Tidak ada splash screen, timer, teks loading, atau konten beranda yang disembunyikan. Animasi masuk hero dihapus agar konten tidak menghilang lalu muncul lagi saat React mengambil alih. Tanpa JavaScript, hero, informasi proyek, serta tautan tetap terlihat. Route lazy memakai placeholder sesuai kerangka halaman, tanpa layar logo terpisah.
-- Pada Vercel, `/blog` dan `/blog/:postId` menyertakan metadata serta teks artikel dalam respons HTML awal. Ini membantu crawler dan layanan preview yang tidak menjalankan JavaScript. URL artikel tetap memakai ID dokumen yang sudah digunakan aplikasi.
+- Pada Vercel, `/blog` dan `/blog/:articleKey` menyertakan metadata serta teks artikel dalam respons HTML awal. Slug yang diisi di editor menjadi URL publik, canonical, JSON-LD, tautan daftar/artikel terkait, tautan bagikan, dan entri sitemap. `/blog/:id` lama memberikan HTTP 301 menuju slug dengan parameter publik tetap dipertahankan; parameter rewrite internal tidak ikut diteruskan. Artikel lama tanpa slug tetap dapat dibaca melalui ID.
+- Slug dibaca melalui query anonim `status == published` dan `slug == alamat` dengan batas dua hasil. Query ini mengikuti Security Rules yang ada dan tidak memerlukan akun admin. Slug ganda tidak dipilih sembarangan. Editor menolak slug yang sudah dipakai; slug kosong dibuat dari judul saat artikel dipublikasikan. Bot tetap memakai pemeriksaan duplikasi slug yang sudah ada.
+- `/about` dan `/contact` menyajikan identitas pengelola, proyek, kontak asli, metadata unik dan schema `AboutPage`/`ContactPage` pada HTML awal, tercantum di sitemap serta navigasi footer. Keduanya memakai komponen yang sama di server dan browser. Form kontak membuka draf di aplikasi email pengunjung.
 - Artikel tidak tersedia dan URL tidak dikenal memberikan HTTP 404 dan `noindex`. Login/editor memberikan `noindex` melalui HTML dan header. Pencarian, filter, dan pagination blog diberi `noindex` dengan canonical ke `/blog`.
 - Pemuatan artikel, perpindahan ke URL artikel lain, dan kegagalan jaringan/izin baca di browser tidak menambahkan `noindex`. Status hasil baca dikaitkan dengan ID artikel agar hasil URL sebelumnya tidak menentukan metadata URL baru. Gangguan backend sementara memberikan HTTP 503 dan `Retry-After` tanpa `noindex`; hanya hasil baca yang memastikan artikel tidak tersedia yang memicu pengecualian indeks.
 - `/sitemap.xml` mengikuti artikel published secara dinamis, termasuk ketika ada artikel baru atau ditarik. Query publik dibatasi 20 dokumen per permintaan sesuai Security Rules, dengan cursor stabil. Cache sitemap maksimal lima menit. Halaman artikel tidak memakai cache agar penarikan publikasi langsung berlaku.
 - Pembacaan server memakai Firestore REST anonim, mengikuti Security Rules yang sudah ada, tanpa service account atau perubahan database. Kegagalan backend memberikan HTTP 503 dan `Retry-After`, bukan sitemap kosong yang seolah valid.
 
 ## Deploy dan pengecekan
+
+### AdSense
+
+Publisher yang sudah dipasang adalah `ca-pub-6494303219437332`. `index.html` memuat script AdSense dan meta verifikasi; `public/ads.txt` memuat publisher yang sama. Tidak perlu menempel script di isi artikel atau membuat akun baru untuk mengganti pemasangan yang sudah ada. Status verifikasi situs dan permintaan review diperiksa melalui akun AdSense pemilik publisher tersebut. Pemasangan kode dan halaman identitas bukan bukti persetujuan AdSense.
 
 ### Preview saat berbagi link
 

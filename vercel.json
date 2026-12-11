@@ -2,12 +2,14 @@
   "functions": { "api/page.js": { "includeFiles": "dist/index.html" } },
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/about", "destination": "/api/page?path=/about" },
+    { "source": "/contact", "destination": "/api/page?path=/contact" },
     { "source": "/blog", "destination": "/api/page?path=/blog" },
     { "source": "/blog/:postId", "destination": "/api/page?path=/blog/:postId" },
     { "source": "/login", "destination": "/api/page?path=/login" },
     { "source": "/admin", "destination": "/api/page?path=/admin" },
     { "source": "/admin/bot", "destination": "/api/page?path=/admin/bot" },
-    { "source": "/:path((?!api/|assets/|fonts/|projects/|blog-media/|social/|ads[.]txt$|robots[.]txt$|favicon[.]svg$|index[.]html$|google2f3a6198249d2be5[.]html$).+)", "destination": "/api/page?path=/:path" }
+    { "source": "/:path((?!api/|assets/|fonts/|projects/|profile/|blog-media/|social/|ads[.]txt$|robots[.]txt$|favicon[.]svg$|index[.]html$|google2f3a6198249d2be5[.]html$).+)", "destination": "/api/page?path=/:path" }
   ],
   "headers": [
     { "source": "/(login|admin|admin/bot)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }

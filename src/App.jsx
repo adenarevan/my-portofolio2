@@ -4,12 +4,14 @@ import LandingPage from './components/LandingPage';
 import PageLoading from './components/PageLoading';
 import { usePageMeta } from './hooks/usePageMeta';
 import './blog.css';
+import './info.css';
 
 const BlogPage = lazy(() => import('./pages/BlogPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const TrendingBotPage = lazy(() => import('./pages/TrendingBotPage'));
+const InfoPage = lazy(() => import('./pages/InfoPage'));
 
 function RouteError() {
   usePageMeta('Halaman tidak tersedia', 'Halaman yang Anda cari tidak tersedia. Kembali ke portofolio Adena Reis Vanrika.', true);
@@ -34,7 +36,9 @@ const router = createBrowserRouter([{
   children: [
     { path: '/', element: <LandingPage /> },
     { path: '/blog', element: <BlogPage /> },
-    { path: '/blog/:postId', element: <BlogPostPage /> },
+    { path: '/blog/:articleKey', element: <BlogPostPage /> },
+    { path: '/about', element: <InfoPage kind="about" /> },
+    { path: '/contact', element: <InfoPage kind="contact" /> },
     { path: '/login', element: <LoginPage /> },
     { path: '/admin', element: <AdminPage /> },
     { path: '/admin/bot', element: <TrendingBotPage /> },

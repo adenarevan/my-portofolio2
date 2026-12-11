@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pageMetadata, renderMetadata, resolveSiteUrl } from '../src/lib/seo.js';
 import { createPublicBlogReader, createSeoPageHandler, createSitemapHandler, renderPageHtml, robotsText } from '../server/seo.js';
 import { articlePageState } from '../src/lib/articlePageState.js';
+import { articlePath, articleSlug, resolveArticle } from '../src/lib/articleUrls.js';
 
 const siteUrl = 'https://www.myadenarevan.site';
 const template = '<html lang="id"><head></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>';
@@ -62,6 +63,7 @@ test('Share cards use the branded PNG and preserve article covers without incorr
   const routes = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   const fallback = routes.rewrites.at(-1).source.slice('/:path('.length, -1);
   assert.ok(!new RegExp(`^${fallback}$`).test('social/portfolio-card.png'));
+  assert.ok(!new RegExp(`^${fallback}$`).test('profile/adena-reis-vanrika.jpeg'));
   assert.ok(new RegExp(`^${fallback}$`).test('missing-page'));
 
   const article = pageMetadata({ path: `/blog/${post.id}`, siteUrl, post });
@@ -147,10 +149,10 @@ test('Missing pages and private routes are noindex; backend outages return retry
 test('Article metadata stays indexable during loading, navigation and failed reads', () => {
   const states = [
     { post: null, loading: true, error: false },
-    { postId: post.id, post: null, loading: true, error: false },
-    { postId: post.id, post: null, loading: false, error: true },
-    { postId: 'previous-post', post: null, loading: false, error: false },
-    { postId: 'previous-post', post: { ...post, id: 'previous-post' }, loading: false, error: false },
+    { articleKey: post.id, post: null, loading: true, error: false },
+    { articleKey: post.id, post: null, loading: false, error: true },
+    { articleKey: 'previous-post', post: null, loading: false, error: false },
+    { articleKey: 'previous-post', post: { ...post, id: 'previous-post' }, loading: false, error: false },
   ];
   for (const state of states) {
     const current = articlePageState(state, post.id);
@@ -159,10 +161,10 @@ test('Article metadata stays indexable during loading, navigation and failed rea
     assert.doesNotMatch(renderMetadata(meta), /noindex/);
     assert.equal(current.post, null);
   }
-  const published = articlePageState({ postId: post.id, post, loading: false, error: false }, post.id);
+  const published = articlePageState({ articleKey: post.id, post, loading: false, error: false }, post.id);
   assert.equal(published.post, post);
   assert.equal(published.noIndex, false);
-  const missing = articlePageState({ postId: post.id, post: null, loading: false, error: false }, post.id);
+  const missing = articlePageState({ articleKey: post.id, post: null, loading: false, error: false }, post.id);
   assert.equal(missing.noIndex, true);
 });
 
@@ -180,7 +182,7 @@ test('Sitemap paginates public posts and uses real modification times', async ()
   await createSitemapHandler({ reader: sitemapReader })({ method: 'GET' }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(calls.length, 2); assert.equal(calls[1].cursor.id, 'post-19');
-  assert.equal((res.body.match(/<url>/g) || []).length, 23);
+  assert.equal((res.body.match(/<url>/g) || []).length, 25);
   assert.match(res.body, /<loc>https:\/\/www.myadenarevan.site\/blog\/last-post<\/loc>/);
   assert.match(res.body, /<lastmod>2026-11-28T01:00:00.000Z<\/lastmod>/);
   assert.ok(!res.body.includes('/admin')); assert.ok(!res.body.includes('/login'));
@@ -205,7 +207,95 @@ test('Public REST queries enforce published status, bounded limits and stable cu
   assert.equal(query.startAt.values[0].timestampValue, post.publishedAt);
   assert.ok(!query.select.fields.some(field => field.fieldPath === 'body'));
   assert.equal(calls[0].options.headers.Authorization, undefined);
-  const denied = createPublicBlogReader({ fetchImpl: async () => ({ status: 403, ok: false }) });
+  const denied = createPublicBlogReader({ fetchImpl: async url => url.includes(':runQuery') ? { status: 200, ok: true, json: async () => [] } : { status: 403, ok: false } });
   assert.equal(await denied.post('private-draft'), null);
   assert.equal(await denied.post('../private'), null);
+});
+
+test('Published ID URLs redirect permanently to the saved slug without leaking rewrite parameters', async () => {
+  const article = { ...post, slug: 'belajar-react-dengan-contoh' };
+  const reader = { post: async key => [article.id, article.slug].includes(key) ? article : null };
+  for (const method of ['GET', 'HEAD']) {
+    const redirect = await page(`/api/page?path=/blog/${article.id}&utm_source=search`, { reader }, method);
+    assert.equal(redirect.statusCode, 301);
+    assert.equal(redirect.headers.Location, `/blog/${article.slug}?utm_source=search`);
+    assert.equal(redirect.headers['X-Robots-Tag'], undefined);
+    const canonical = await page(`/api/page?path=/blog/${article.slug}`, { reader }, method);
+    assert.equal(canonical.statusCode, 200);
+    assert.equal(canonical.headers.Location, undefined);
+    if (method === 'GET') {
+      assert.match(canonical.body, /name="robots" content="index, follow/);
+      assert.ok(canonical.body.includes(`rel="canonical" href="${siteUrl}/blog/${article.slug}"`));
+      assert.ok(canonical.body.includes(`"mainEntityOfPage":"${siteUrl}/blog/${article.slug}"`));
+    }
+  }
+});
+
+test('Slug resolution preserves old IDs, rejects ambiguous matches and supports long slugs', async () => {
+  const article = { ...post, slug: 'belajar-react-dengan-contoh' };
+  const byId = async key => key === article.id ? article : null;
+  const bySlug = async key => key === article.slug ? [article] : [];
+  assert.equal(await resolveArticle(article.id, { byId, bySlug }), article);
+  assert.equal(await resolveArticle(article.slug, { byId, bySlug }), article);
+  assert.equal(await resolveArticle('../private', { byId: () => assert.fail(), bySlug: () => assert.fail() }), null);
+  await assert.rejects(resolveArticle(article.slug, { byId, bySlug: async () => [article, { ...article, id: 'other' }] }), /slug-conflict/);
+  assert.equal(await resolveArticle('x'.repeat(160), { byId: () => assert.fail(), bySlug: async () => [article] }), article);
+  const state = articlePageState({ articleKey: article.slug, post: article, loading: false, error: false }, article.slug);
+  assert.equal(state.post, article);
+  assert.equal(state.noIndex, false);
+  assert.equal(articlePath(article), `/blog/${article.slug}`);
+  assert.equal(articlePath({ ...post, slug: '../unsafe' }), `/blog/${post.id}`);
+  assert.equal(articleSlug('Café, React & Laravel!'), 'cafe-react-laravel');
+});
+
+test('Slug lookups are anonymous, bounded, and constrained to published documents', async () => {
+  const calls = [];
+  const reader = createPublicBlogReader({ fetchImpl: async (url, options) => {
+    calls.push({ url, options });
+    return url.includes(':runQuery') ? { ok: true, status: 200, json: async () => [{ document: { name: 'projects/demo/databases/(default)/documents/portfolioPosts/public-id', fields: { status: { stringValue: 'published' }, slug: { stringValue: 'public-slug' } } } }] } : { ok: false, status: 403 };
+  } });
+  const article = await reader.post('public-slug');
+  assert.equal(article.id, 'public-id');
+  const query = JSON.parse(calls[1].options.body).structuredQuery;
+  assert.equal(query.limit, 2);
+  assert.deepEqual(query.where.compositeFilter.filters.map(filter => [filter.fieldFilter.field.fieldPath, filter.fieldFilter.value.stringValue]), [['status', 'published'], ['slug', 'public-slug']]);
+  assert.equal(calls[1].options.headers.Authorization, undefined);
+});
+
+test('About and contact pages expose owner details and distinct schema before JavaScript', async () => {
+  for (const [path, type] of [['/about', 'AboutPage'], ['/contact', 'ContactPage']]) {
+    const res = await page(path);
+    assert.equal(res.statusCode, 200);
+    assert.doesNotMatch(res.body, /noindex/);
+    assert.match(res.body, /Adena Reis Vanrika/);
+    assert.ok(res.body.includes(`"@type":"${type}"`));
+    assert.ok(res.body.includes(`rel="canonical" href="${siteUrl}${path}"`));
+    assert.equal((res.body.match(/<h1\b/g) || []).length, 1);
+  }
+  assert.match((await page('/contact')).body, /mailto:adenarevan@gmail.com/);
+  assert.match((await page('/contact')).body, /https:\/\/wa.me\/6289612142465/);
+});
+
+test('Sitemap and archive use slugs and include both owner pages', async () => {
+  const article = { ...post, slug: 'belajar-react-dengan-contoh' };
+  const reader = { posts: async () => [article] };
+  const res = response();
+  await createSitemapHandler({ reader })({ method: 'GET' }, res);
+  for (const path of ['/about', '/contact', `/blog/${article.slug}`]) assert.ok(res.body.includes(`<loc>${siteUrl}${path}</loc>`));
+  assert.ok(!res.body.includes(`/blog/${article.id}`));
+  assert.ok((await page('/blog', { reader })).body.includes(`href="/blog/${article.slug}"`));
+});
+
+test('AdSense publisher matches ads.txt and is present once in every public HTML head', async () => {
+  const template = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const ads = await readFile(new URL('../public/ads.txt', import.meta.url), 'utf8');
+  const publisher = template.match(/name="google-adsense-account" content="ca-pub-(\d+)"/)?.[1];
+  assert.ok(publisher);
+  assert.ok(ads.includes(`google.com, pub-${publisher}, DIRECT, f08c47fec0942fa0`));
+  for (const path of ['/', '/blog', `/blog/${post.id}`, '/about', '/contact']) {
+    const res = await page(path, { getTemplate: async () => template });
+    const head = res.body.split('</head>')[0];
+    assert.equal((head.match(/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js/g) || []).length, 1);
+    assert.ok(head.includes(`client=ca-pub-${publisher}`));
+  }
 });

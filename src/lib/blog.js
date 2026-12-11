@@ -2,6 +2,7 @@ import { arrayUnion, collection, doc, documentId, endBefore, getDoc, getDocs, li
 import { db } from './firebase';
 import { bodyText } from './richText';
 import { BLOG_PAGE_SIZE, decodePostCursor, encodePostCursor, postSearchTokens, searchWords } from './blogSearch';
+import { articleSlug, resolveArticle, validArticleSlug } from './articleUrls';
 
 export const POST_LIMITS = { title: 140, excerpt: 320, body: 50000, tag: 40, slug: 160, metaDescription: 160 };
 export const postFromDocument = snapshot => ({ id: snapshot.id, ...snapshot.data() });
@@ -38,10 +39,23 @@ export async function loadBlogTopics() {
   return (snapshot.data()?.tags || []).filter(tag => typeof tag === 'string' && tag.trim()).sort((a, b) => a.localeCompare(b, 'id'));
 }
 
-export async function loadPost(id) {
+export async function loadPost(key) {
   if (!db) throw new Error('blog/not-configured');
-  const snapshot = await getDoc(doc(db, 'portfolioPosts', id));
-  return snapshot.exists() && snapshot.data().status === 'published' ? postFromDocument(snapshot) : null;
+  return resolveArticle(key, {
+    byId: async id => {
+      try {
+        const snapshot = await getDoc(doc(db, 'portfolioPosts', id));
+        return snapshot.exists() ? postFromDocument(snapshot) : null;
+      } catch (error) {
+        if (['permission-denied', 'not-found'].includes(error.code)) return null;
+        throw error;
+      }
+    },
+    bySlug: async slug => {
+      const snapshot = await getDocs(query(collection(db, 'portfolioPosts'), where('status', '==', 'published'), where('slug', '==', slug), limit(2)));
+      return snapshot.docs.map(postFromDocument);
+    },
+  });
 }
 export async function loadEditorPost(id) {
   if (!db || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
@@ -63,10 +77,18 @@ export async function savePost(form, user, status, existing = null) {
   data.searchTokens = postSearchTokens(data);
   // Empty optional metadata does not change the schema of an existing manual post.
   for (const key of ['slug', 'metaDescription']) if (form[key]?.trim() || existing && Object.hasOwn(existing, key)) data[key] = (form[key] || '').trim();
+  if (status === 'published' && !data.slug) data.slug = articleSlug(title);
   if (Object.entries(POST_LIMITS).some(([key, max]) => (data[key]?.length || 0) > max)) throw new Error('blog/too-long');
   if (!title || !text) throw new Error('blog/invalid');
-  if (data.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug)) throw new Error('blog/invalid-slug');
+  if (data.slug && !validArticleSlug(data.slug)) throw new Error('blog/invalid-slug');
   const reference = existing ? doc(db, 'portfolioPosts', existing.id) : doc(collection(db, 'portfolioPosts'));
+  if (data.slug) {
+    const [matches, sameId] = await Promise.all([
+      getDocs(query(collection(db, 'portfolioPosts'), where('slug', '==', data.slug), limit(2))),
+      getDoc(doc(db, 'portfolioPosts', data.slug)),
+    ]);
+    if (matches.docs.some(post => post.id !== reference.id) || sameId.exists() && sameId.id !== reference.id) throw new Error('blog/slug-exists');
+  }
   await runTransaction(db, async transaction => {
     if (existing) {
       const current = await transaction.get(reference);

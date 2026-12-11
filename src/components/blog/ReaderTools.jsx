@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import { articlePath } from '../../lib/articleUrls';
 
 export default function ReaderTools({ post, size, onSize, t }) {
   const [copied, setCopied] = useState(false);
@@ -7,7 +8,7 @@ export default function ReaderTools({ post, size, onSize, t }) {
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
   async function share() {
-    const url = `${window.location.origin}/blog/${encodeURIComponent(post.id)}`;
+    const url = `${window.location.origin}${articlePath(post)}`;
     setCopied(false); setManual('');
     try {
       if (navigator.share) await navigator.share({ title: post.title, url });

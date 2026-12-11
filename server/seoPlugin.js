@@ -22,7 +22,7 @@ export function seoPlugin(env) {
         const path = new URL(request.url, 'http://localhost').pathname;
         if (path === '/sitemap.xml') return void sitemap(request, response).catch(next);
         if (path === '/robots.txt') { response.setHeader('Content-Type', 'text/plain'); response.end(robotsText(siteUrl)); return; }
-        if (/^\/(blog|login|admin)(\/|$)/.test(path)) return void page(request, response).catch(next);
+        if (/^\/(blog|login|admin|about|contact)(\/|$)/.test(path)) return void page(request, response).catch(next);
         next();
       });
     },
