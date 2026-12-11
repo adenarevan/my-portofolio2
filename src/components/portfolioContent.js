@@ -3,6 +3,7 @@ export const profile = {
   github: 'https://github.com/adenarevan',
   linkedin: 'https://linkedin.com/in/adena-reis-vanrika-0bb104187/',
   whatsapp: 'https://wa.me/6289612142465',
+  privacy: '/blog/kebijakan-privasi',
 };
 
 // Verified against public source and deployed websites on 26 November 2026.

@@ -2,16 +2,16 @@
 
 Arsitektur aktif: **Firebase Spark + Gemini API free tier + GitHub Actions standard runner pada repo publik**. Tidak memakai Cloud Functions, Cloud Scheduler, OpenAI, Secret Manager, atau service account yang melewati Firestore Security Rules.
 
-Menu `/admin/bot` memakai layout admin yang sama. Bot mendukung **draf** dan **publikasi otomatis** yang harus diaktifkan oleh admin. Artikel tetap dapat dibuka melalui `/admin?post=ID` dan diedit di Tiptap. Mode otomatis membuat artikel baru langsung berstatus `published`; draf lama tidak diterbitkan massal. Artikel manual dan URL publik lama tetap bekerja.
+Menu `/admin/bot` memakai layout admin yang sama. Alur aktif sejak 11 Desember 2026 adalah **draf lalu kurasi editorial**, sesuai pilihan pemilik untuk mempertahankan berita umum. Artikel dibuka melalui `/admin?post=ID`, diedit di Tiptap, lalu diterbitkan pengelola. Runner produksi tidak menerbitkan hasil baru langsung ke publik meskipun konfigurasi lama masih menyimpan `autoPublish: true`. Artikel lama tidak ditarik atau diubah massal oleh perubahan alur ini.
 
 ## Alur dan default
 
 1. Admin menyimpan pengaturan langsung ke Firestore. Rules memvalidasi keanggotaan admin, revisi, kategori, wilayah, hari, waktu, sumber dan batas artikel.
 2. “Jalankan Sekarang” menambahkan satu permintaan ke `portfolioBotRequests/{uid}`, lalu memanggil endpoint server `/api/bot/dispatch` untuk memicu workflow langsung. Permintaan yang masih menunggu tidak ditimpa atau digandakan. Tidak ada token GitHub atau key AI di browser.
 3. Workflow `.github/workflows/trending-bot.yml` berjalan sekitar setiap 15 menit (`05/20/35/50` setiap jam UTC). Runner memproses antrean dan membaca jadwal Firestore saat berjalan. Mengubah jadwal tidak memerlukan deploy ulang.
-4. Sumber yang memenuhi syarat dikirim ke Gemini. Hasil terstruktur divalidasi, lalu disimpan sebagai draf atau diterbitkan sesuai pengaturan admin. Riwayat mencatat dibuat/dilewati/gagal, alasan, dan tautan editor.
+4. Sumber yang memenuhi syarat dikirim ke Gemini. Hasil terstruktur divalidasi, lalu disimpan sebagai draf privat. Pengelola memeriksa fakta, sumber, kategori, gambar, dan kontribusi editorial sebelum publikasi. Riwayat mencatat dibuat/dilewati/gagal, alasan, dan tautan editor.
 
-Default instalasi **nonaktif**, publikasi otomatis nonaktif, Global, semua kategori, 24 jam, target dua artikel per hari mulai **08.00 WIB** (`Asia/Jakarta`), maksimum dua artikel per eksekusi. Pada ADENA, admin telah meminta aktivasi publikasi otomatis dan target dua artikel per hari. Mode otomatis mendapat satu kesempatan pencarian baru setiap jam dari waktu mulai hingga 23.59 WIB, termasuk setelah hasil kosong atau baru satu artikel terbit. Satu kegagalan pada slot jam yang sama tidak memutar ulang panggilan AI; percobaan dilanjutkan pada jam berikutnya. Mode draf lama mempertahankan slot harian 60 menit dan maksimal tiga percobaan gagal. Manual berbagi kuota harian saat publikasi otomatis aktif; saat nonaktif hasil manual tetap draf. Batas 1–3 artikel per eksekusi tetap membatasi panggilan penulisan AI.
+Default instalasi **nonaktif**, Global, semua kategori, 24 jam, mulai **08.00 WIB** (`Asia/Jakarta`), maksimum dua draf per eksekusi. Kebijakan `EDITORIAL_REVIEW_REQUIRED` di `src/lib/editorial.js` aktif secara bawaan di runner dan editor. Kebijakan diterapkan sebelum perhitungan slot: mode draf memakai slot harian 60 menit dan maksimal tiga percobaan gagal, sehingga flag auto-publish lama tidak berubah menjadi pembuatan draf baru setiap jam. Permintaan manual juga menghasilkan draf. Field dan log publikasi otomatis lama dipertahankan untuk kompatibilitas; opt-out tingkat factory hanya diuji sebagai jalur legacy dan tidak disambungkan oleh workflow produksi.
 
 **Manual memicu runner langsung jika endpoint dikonfigurasi.** GitHub tetap membutuhkan waktu untuk menyediakan runner dan membaca sumber; artikel tidak dihasilkan di browser. Halaman boleh ditutup setelah antrean tersimpan. Jika pemicu gagal, antrean tetap diproses oleh cron sekitar setiap 15 menit dan UI memberi tautan Run workflow sebagai alternatif. GitHub dapat menunda/menggugurkan cron saat sibuk serta menonaktifkan jadwal repo publik setelah 60 hari tanpa aktivitas; aktifkan kembali lewat GitHub Actions bila diperlukan. Tidak ada commit buatan untuk menyiasati aturan tersebut.
 
@@ -59,7 +59,7 @@ Kode/workflow dan rules dalam repo perlu dipublikasikan sebelum bot dapat dipaka
 
    Workflow tetap melewati job sampai variable `TRENDING_BOT_CONFIGURED` bernilai `true`. Pengaturan jadwal di Firestore tetap default nonaktif; script tidak mengaktifkannya. Tidak ada setup billing, IAM service account, API Cloud Functions atau pembayaran.
 
-5. Jalankan **Actions → Bot Artikel Trending → Run workflow** untuk pengecekan awal. Di admin akan terlihat waktu runner terakhir terhubung. Klik “Jalankan Sekarang”; jika pemicu langsung tersedia, workflow mulai tanpa menunggu cron. Tombol “Mulai runner sekarang” dapat memicu antrean yang sudah tersimpan. Aktifkan jadwal dan opsi publikasi otomatis jika ingin hasil langsung tampil di blog; matikan opsi publikasi otomatis untuk kembali meninjau draf.
+5. Jalankan **Actions → Bot Artikel Trending → Run workflow** untuk pengecekan awal. Di admin akan terlihat waktu runner terakhir terhubung. Klik “Jalankan Sekarang”; jika pemicu langsung tersedia, workflow mulai tanpa menunggu cron. Tombol “Mulai runner sekarang” dapat memicu antrean yang sudah tersimpan. Aktifkan jadwal untuk membuat draf terjadwal; tinjau dan terbitkan melalui editor.
 
 Jika memakai project/repo lain, sesuaikan konstanta pada script setup, URL Actions pada halaman admin, dan baseline rules yang telah ditinjau. Jangan menggunakan password admin manusia sebagai password runner.
 
@@ -68,7 +68,7 @@ Jika memakai project/repo lain, sesuaikan konstanta pada script setup, URL Actio
 Akun bot login dengan Firebase Authentication biasa dan **tetap tunduk pada Security Rules**. Tidak memakai Firebase Admin SDK di runtime. Password hanya ada di GitHub Secrets.
 
 - Bot boleh membaca data blog, termasuk draf manual untuk mencegah duplikat, dan menulis log/lease/riwayat/heartbeat bot.
-- Bot hanya dapat **membuat artikel baru** dengan ID `bot_<hash>`, status `draft` atau, hanya jika admin mengaktifkannya, `published` dengan timestamp server dan provenance worker. Publikasi otomatis wajib menulis artikel dan ledger `portfolioBotDaily/{tanggal-WIB}` dalam transaksi yang sama. Rules membatasi ledger sesuai `dailyTarget`, tanggal server WIB, ID baru, dan penambahan tepat satu artikel.
+- Bot hanya dapat **membuat artikel baru** dengan ID `bot_<hash>`. Runner aktif selalu memilih status `draft` untuk kurasi. Rules masih mempertahankan pembatasan transaksi `published`/ledger dari alur legacy, dengan timestamp server dan provenance worker; keberadaan kompatibilitas rules ini tidak mengaktifkan publikasi langsung di runner produksi.
 - Bot tidak dapat mengubah atau menghapus artikel lama, menerbitkan draf lama, mereset ledger, atau melampaui target harian; tidak dapat mengubah pengaturan, memberi peran admin/worker, atau mengakses collection BTC/lainnya.
 - Admin dapat mengubah pengaturan yang tervalidasi, menambahkan antrean untuk UID-nya sendiri, membaca hasil, serta mengedit dan menerbitkan artikel. Provenance bot dipertahankan.
 - Pengunjung tidak dapat membaca draf, antrean, pengaturan, status atau log bot.

@@ -22,6 +22,8 @@ Domain canonical: **https://www.myadenarevan.site**. Nilai bawaan ada di `src/li
 
 Publisher yang sudah dipasang adalah `ca-pub-6494303219437332`. `index.html` memuat script AdSense dan meta verifikasi; `public/ads.txt` memuat publisher yang sama. Tidak perlu menempel script di isi artikel atau membuat akun baru untuk mengganti pemasangan yang sudah ada. Status verifikasi situs dan permintaan review diperiksa melalui akun AdSense pemilik publisher tersebut. Pemasangan kode dan halaman identitas bukan bukti persetujuan AdSense.
 
+Penolakan “Konten tanpa manfaat” memerlukan perbaikan isi dan proses editorial. [Audit konten 11 Desember 2026](editorial.md) mendokumentasikan cakupan dan pekerjaan yang masih harus dilakukan. Ringkasan AI diberi keterangan pada HTML awal dan setelah React dimuat; keterangan ini tidak menyatakan bahwa fakta sudah diverifikasi atau bahwa konten pasti memenuhi kebijakan. Tautan kebijakan privasi tersedia pada footer publik. Bot produksi menyiapkan draf untuk kurasi, bukan publikasi langsung.
+
 ### Preview saat berbagi link
 
 Beranda dan arsip blog memakai cover identitas `public/social/portfolio-card.png` (1200 × 630): nama, profesi, lokasi, serta warna/font portofolio. Open Graph menyertakan URL gambar absolut, tipe PNG, ukuran asli, dan alt text; Twitter Card memakai gambar yang sama. Metadata sudah tersedia di HTML awal sehingga pembaca preview tidak perlu menjalankan React. Artikel published tetap memakai sampul masing-masing; artikel tanpa gambar memakai cover identitas. Dimensi cover identitas tidak diterapkan ke gambar artikel yang ukurannya berbeda.

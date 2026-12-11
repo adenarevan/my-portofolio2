@@ -26,7 +26,7 @@ export default function SitePage({ kind, language = 'id', onLanguageChange, onCo
           h('h2', { id: 'info-owner-title' }, page.ownerHeading), h('p', null, page.ownerText), h('p', { className: 'info-location' }, page.location),
           about ? h('a', { className: 'text-link', href: profile.linkedin, target: '_blank', rel: 'noreferrer' }, 'LinkedIn')
             : h('dl', { className: 'info-channels' }, channels.map(([label, href, text]) => h('div', { key: label }, h('dt', null, label), h('dd', null, h('a', { href, ...(label !== 'Email' ? { target: '_blank', rel: 'noreferrer' } : {}) }, text))))))),
-      about ? h('section', { className: 'info-note frame', 'aria-labelledby': 'info-site-title' }, h('h2', { id: 'info-site-title' }, page.siteHeading), h('div', null, h('p', null, page.siteText), h('a', { className: 'text-link', href: '/blog' }, 'Blog')))
+      about ? h('section', { className: 'info-note frame', id: 'editorial', 'aria-labelledby': 'info-site-title' }, h('h2', { id: 'info-site-title' }, page.editorialHeading), h('div', null, h('p', null, page.editorialText), h('a', { className: 'text-link', href: '/contact' }, page.contact), h('p', null, h('a', { className: 'text-link', href: profile.privacy }, page.privacy))))
         : h('section', { className: 'info-note frame', 'aria-labelledby': 'info-message-title' }, h('h2', { id: 'info-message-title' }, page.contactHeading),
           h('form', { className: 'info-message', action: `mailto:${profile.email}`, method: 'get', onSubmit: onContactSubmit },
             h('input', { type: 'hidden', name: 'subject', value: 'Pesan dari myadenarevan.site' }),
@@ -36,7 +36,7 @@ export default function SitePage({ kind, language = 'id', onLanguageChange, onCo
         h('div', { className: 'info-projects' }, projects.slice(0, 3).map(project => h('article', { key: project.id },
           h('a', { href: project.url, target: '_blank', rel: 'noreferrer', 'aria-label': `${page.seeProject}: ${project.title}` }, h('img', { src: `/projects/${project.id}.jpg`, alt: `${project.title} — ${project.category[language]}`, width: 1440, height: 900, loading: 'lazy' })),
           h('h3', null, project.title), h('p', null, project.description[language]), h('a', { className: 'text-link', href: project.url, target: '_blank', rel: 'noreferrer' }, page.seeProject)))))),
-    h('footer', { className: 'info-footer frame' }, h('p', null, `© ${new Date().getFullYear()} ${profile.name}`), h('nav', { 'aria-label': language === 'en' ? 'Footer navigation' : 'Navigasi footer' }, nav.map(([href, text]) => h('a', { key: href, href }, text)))));
+    h('footer', { className: 'info-footer frame' }, h('p', null, `© ${new Date().getFullYear()} ${profile.name}`), h('nav', { 'aria-label': language === 'en' ? 'Footer navigation' : 'Navigasi footer' }, [...nav, [profile.privacy, page.privacy]].map(([href, text]) => h('a', { key: href, href }, text)))));
 }
 
 SitePage.propTypes = { kind: PropTypes.oneOf(['about', 'contact']).isRequired, language: PropTypes.oneOf(['id', 'en']), onLanguageChange: PropTypes.func, onContactSubmit: PropTypes.func };

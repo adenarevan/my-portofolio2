@@ -28,5 +28,8 @@ export function sitePage(kind, language = 'id') {
     about: en ? 'About' : 'Tentang',
     contact: en ? 'Contact' : 'Kontak',
     portfolio: en ? 'Portfolio' : 'Portofolio',
+    privacy: en ? 'Privacy policy' : 'Kebijakan privasi',
+    editorialHeading: en ? 'How the blog is managed' : 'Cara pengelolaan blog',
+    editorialText: en ? 'The blog covers general news alongside this development portfolio. The bot prepares drafts from the cited sources; new articles are published through the editor after curation. AI-assisted articles carry a disclosure. For corrections, send the article URL and supporting references through the contact page.' : 'Blog ini membahas berita umum di samping portofolio pengembangan web. Bot menyiapkan draf dari sumber yang dicantumkan; artikel baru dipublikasikan melalui editor setelah kurasi. Artikel berbantuan AI diberi keterangan. Untuk koreksi, kirim URL artikel dan rujukan pendukung melalui halaman kontak.',
   };
 }

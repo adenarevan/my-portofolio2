@@ -7,7 +7,7 @@ export const hash = value => createHash('sha256').update(value).digest('hex').sl
 const words = {
   ai: /\b(ai|artificial intelligence|kecerdasan buatan|openai|chatgpt|gpt|gemini|claude|anthropic|llm|deepseek)\b/i,
   technology: /\b(teknologi|technology|digital|internet|software|perangkat|chip|smartphone|apple|google|microsoft|nvidia|samsung|siber|cyber|data|robot|gadget)\b/i,
-  programming: /\b(pemrograman|programming|pengembang|developer|coding|javascript|typescript|python|react|github|database|api|node[ .]js|open source|perangkat lunak)\b/i,
+  programming: /\b(pemrograman|programming|pengembang|developer|coding|javascript|typescript|python|react|github|database|rest(?:ful)? api|application programming interface|graphql|sdk|endpoint|node[ .]js|open source|perangkat lunak)\b/i,
   news: /\b(pemerintah|presiden|menteri|politik|negara|pemilu|dpr|trump|prabowo|president|election|government|parliament|perang|war|diplomasi)\b/i,
   business: /\b(ekonomi|bisnis|saham|rupiah|dolar|emas|bank|pasar|minyak|ekspor|impor|tarif|economy|business|market|stock|oil|trade|tariff|inflasi|investasi)\b/i,
   sports: /\b(olahraga|timnas|sepak bola|liga|piala|fifa|sport|football|soccer|league|cup|badminton|balap|motogp|f1)\b/i,

@@ -161,7 +161,9 @@ let environment, db, adminDb;
 before(async () => {
   if (!emulator) return;
   assert.match(testProject, /^demo-/);
-  environment = await initializeTestEnvironment({ projectId: testProject, firestore: { host: '127.0.0.1', port: 8080, rules: readFileSync('../firestore.rules', 'utf8') } });
+  const endpoint = new URL(`http://${process.env.FIRESTORE_EMULATOR_HOST}`);
+  assert.ok(['127.0.0.1', 'localhost'].includes(endpoint.hostname));
+  environment = await initializeTestEnvironment({ projectId: testProject, firestore: { host: endpoint.hostname, port: Number(endpoint.port), rules: readFileSync('../firestore.rules', 'utf8') } });
   db = new FirestoreStore(environment.authenticatedContext('worker').firestore());
   adminDb = new FirestoreStore(environment.authenticatedContext('owner').firestore());
 });
@@ -284,8 +286,27 @@ test('GitHub tick claims an admin request, runs the same engine and completes th
 });
 
 const broadCandidates = ['Juventus menang atas Omonia Nicosia', 'Tim Freeport temukan kepiting Papua', 'Emas Antam menguat Jumat pagi'].map((title, index) => ({ title, tokens: titleTokens(title), categories: [index === 0 ? 'sports' : 'news'], items: sourceItems.map(s => ({ ...s, title, url: `${s.url}-daily-${index}` })) }));
-const autoOptions = (extra = {}) => ({ now: () => new Date(), collect: async (_, logs) => { logs.push({ stage: 'rss', status: 'ok' }); return { candidates: broadCandidates, stats: {} }; }, readSources: async c => c.items, generate: async c => ({ ...article, title: c.title, slug: c.title.toLowerCase().replaceAll(' ', '-') }), ...extra });
+// Retain tests of the legacy opt-out. The production runner omits this option,
+// and the editorial-default test below verifies that it cannot auto-publish.
+const autoOptions = (extra = {}) => ({ requireEditorialReview: false, now: () => new Date(), collect: async (_, logs) => { logs.push({ stage: 'rss', status: 'ok' }); return { candidates: broadCandidates, stats: {} }; }, readSources: async c => c.items, generate: async c => ({ ...article, title: c.title, slug: c.title.toLowerCase().replaceAll(' ', '-') }), ...extra });
 const enableAuto = () => updateBotSettings(adminDb, 'owner', { ...DEFAULT_BOT_SETTINGS, enabled: true, autoPublish: true, time: '00:00' }, 0);
+
+test('Production editorial default saves a private draft even when old settings enable auto-publish', { skip: !emulator }, async () => {
+  await updateBotSettings(adminDb, 'owner', { ...DEFAULT_BOT_SETTINGS, enabled: true, autoPublish: true }, 0);
+  let effective;
+  const run = fixtureRunner({ findImages: async () => [], collect: async settings => { effective = settings; return { candidates: [candidate], stats: {} }; } });
+  const result = await run(manual());
+  assert.equal(result.status, 'created');
+  assert.equal(effective.autoPublish, false);
+  const posts = await db.collection('portfolioPosts').get();
+  assert.equal(posts.size, 1);
+  const post = posts.docs[0];
+  assert.equal(post.data().status, 'draft');
+  assert.equal(post.data().publishedAt, null);
+  assert.equal(post.data().bot.publicationDay, undefined);
+  const publicDb = new FirestoreStore(environment.unauthenticatedContext().firestore());
+  await assert.rejects(publicDb.collection('portfolioPosts').doc(post.id).get(), /permission|PERMISSION|denied/i);
+});
 
 test('Auto mode publishes exactly two readable public articles, caps manual/scheduled overlap and replays', { skip: !emulator }, async () => {
   await enableAuto(); let calls = 0;

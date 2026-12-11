@@ -1,6 +1,7 @@
 import { collection, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db, firebaseApp } from './firebase';
 import { jakartaDay, validateSettings } from '../../bot/src/botConfig';
+import { editorialBotSettings } from './editorial';
 export { BOT_CATEGORIES, BOT_REGIONS, DEFAULT_BOT_SETTINGS, RSS_SOURCES } from '../../bot/src/botConfig';
 export const subscribeBotSettings = (onData, onError) => onSnapshot(doc(db, 'portfolioBotSettings', 'main'), snapshot => onData(snapshot.data() || null), onError);
 export const subscribeBotRuns = (onData, onError) => onSnapshot(query(collection(db, 'portfolioBotRuns'), orderBy('startedAt', 'desc'), limit(10)), snapshot => onData(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))), onError);
@@ -15,7 +16,7 @@ export function subscribeBotDaily(onData, onError) {
 }
 export async function saveBotSettings(input, revision) {
   if (!auth.currentUser) throw new Error('Masuk sebagai admin terlebih dahulu.');
-  const settings = validateSettings(input); const uid = auth.currentUser.uid;
+  const settings = validateSettings(editorialBotSettings(input)); const uid = auth.currentUser.uid;
   const ref = doc(db, 'portfolioBotSettings', 'main');
   return runTransaction(db, async transaction => {
     const previous = (await transaction.get(ref)).data();

@@ -1,5 +1,5 @@
 import { profile, projects, copy } from '../src/components/portfolioContent.js';
-import { bodyText } from '../src/lib/richText.js';
+import { bodyText, safeLink } from '../src/lib/richText.js';
 import { escapeHtml, HOME_DESCRIPTIONS, pageMetadata, renderMetadata, resolveSiteUrl, isoDate } from '../src/lib/seo.js';
 import { resolveFirebaseConfig } from '../src/lib/firebaseConfig.js';
 import { createElement } from 'react';
@@ -8,6 +8,7 @@ import HomeHero from '../src/components/HomeHero.js';
 import { articlePath, resolveArticle } from '../src/lib/articleUrls.js';
 import SitePage from '../src/components/SitePage.js';
 import { sitePage } from '../src/lib/sitePages.js';
+import { articleEditorialInfo } from '../src/lib/editorial.js';
 
 export function renderPageHtml(template, metadata, content = '') {
   const initialContent = content.startsWith('<div class="initial-home">') || content.startsWith('<div class="info-shell">') ? content : `<div class="initial-page">${content}</div>`;
@@ -99,10 +100,10 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
         options.title = page.title; options.description = page.description;
         content = renderToStaticMarkup(createElement(SitePage, { kind }));
       } else if (path === '/blog') {
-        options.title = 'Blog'; options.description = 'Tentang pengembangan web, hal yang saya pelajari, dan proses di balik proyek.';
+        options.title = 'Blog'; options.description = 'Berita dan catatan tentang perkembangan nasional, dunia, teknologi, dan kehidupan sehari-hari.';
         options.noIndex = ['q', 'tag', 'after', 'before', 'page'].some(key => url.searchParams.has(key));
         const posts = await reader.posts();
-        content = `<main class="blog-page frame"><h1>Catatan &amp; tulisan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
+        content = `<main class="blog-page frame"><h1>Berita &amp; catatan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
       } else if (/^\/blog\/[^/]+$/.test(path)) {
         const post = await reader.post(path.slice('/blog/'.length));
         if (post) {
@@ -117,7 +118,10 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
           }
           options.path = canonicalPath;
           options.post = post;
-          content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>Ditulis oleh ${escapeHtml(profile.name)}</p>${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${bodyText(post.body || '').split(/\n\s*\n/).filter(Boolean).map(text => `<p>${escapeHtml(text)}</p>`).join('')}</article><a href="/blog">Kembali ke blog</a></main>`;
+          const editorial = articleEditorialInfo(post);
+          const sources = (Array.isArray(post.sources) ? post.sources : []).filter(source => /^https?:\/\//.test(safeLink(source.url) || ''));
+          const sourceLinks = sources.length ? `<section><h2>Rujukan sumber asli</h2><ul>${sources.map(source => `<li><a href="${escapeHtml(safeLink(source.url))}" rel="noopener noreferrer">${escapeHtml(source.publisher)}: ${escapeHtml(source.title)}</a></li>`).join('')}</ul></section>` : '';
+          content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>${editorial.byline} <a href="/about">${escapeHtml(profile.name)}</a></p>${editorial.disclosure ? `<div class="article-disclosure"><p>${escapeHtml(editorial.disclosure)}</p><a href="${editorial.processUrl}">${editorial.process}</a></div>` : ''}${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${bodyText(post.body || '').split(/\n\s*\n/).filter(Boolean).map(text => `<p>${escapeHtml(text)}</p>`).join('')}${sourceLinks}</article><a href="/blog">Kembali ke blog</a></main>`;
         } else status = 404;
       } else if (['/login', '/admin', '/admin/bot'].includes(path)) {
         options = { ...options, title: path === '/login' ? 'Masuk untuk menulis' : 'Editor blog', description: 'Ruang pribadi pengelola blog Adena Reis Vanrika.', noIndex: true };
@@ -133,7 +137,7 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
       options = { ...options, title: 'Halaman tidak tersedia', description: 'Halaman ini belum diterbitkan atau sudah tidak tersedia.', noIndex: true };
       content = '<main class="frame"><h1>Halaman tidak tersedia</h1><a href="/">Kembali ke portofolio</a></main>';
     }
-    if (status === 200 && content && !['/about', '/contact'].includes(path)) content += '<footer class="frame"><nav aria-label="Navigasi footer"><a class="text-link" href="/about">Tentang Adena</a> <a class="text-link" href="/contact">Kontak</a> <a class="text-link" href="/blog">Blog</a></nav></footer>';
+    if (status === 200 && content && !['/about', '/contact'].includes(path)) content += `<footer class="frame"><nav aria-label="Navigasi footer"><a class="text-link" href="/about">Tentang Adena</a> <a class="text-link" href="/contact">Kontak</a> <a class="text-link" href="${profile.privacy}">Kebijakan privasi</a> <a class="text-link" href="/blog">Blog</a></nav></footer>`;
     response.statusCode = status;
     response.setHeader('Content-Type', 'text/html; charset=utf-8');
     // Withdrawing a post should take effect on the next request.

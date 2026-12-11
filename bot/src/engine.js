@@ -4,6 +4,7 @@ import { collectCandidates, readableSources, hash, sameTopic, titleTokens, noCan
 import { DEFAULT_BOT_SETTINGS, jakartaDay, scheduledSlot, validateSettings } from './botConfig.js';
 import { articleToPost } from './writer.js';
 import { findArticleImages } from './images.js';
+import { EDITORIAL_REVIEW_REQUIRED } from '../../src/lib/editorial.js';
 
 export const BOT_COLLECTIONS = { settings: 'portfolioBotSettings', runs: 'portfolioBotRuns', locks: 'portfolioBotLocks', topics: 'portfolioBotTopics', requests: 'portfolioBotRequests', status: 'portfolioBotStatus', daily: 'portfolioBotDaily' };
 const committed = item => ['created', 'published'].includes(item.status);
@@ -23,13 +24,16 @@ export async function updateBotSettings(db, uid, input, revision) {
   });
 }
 
-export function createBotRunner({ db, workerId, generate, collect = collectCandidates, readSources = readableSources, findImages = findArticleImages, now = () => new Date(), model = 'gemini-3.1-flash-lite' }) {
+export function createBotRunner({ db, workerId, generate, collect = collectCandidates, readSources = readableSources, findImages = findArticleImages, now = () => new Date(), model = 'gemini-3.1-flash-lite', requireEditorialReview = EDITORIAL_REVIEW_REQUIRED }) {
   return async function runBot({ trigger, uid, requestId }) {
     if (!workerId || (await db.collection('portfolioBotWorkers').doc(workerId).get()).data()?.enabled !== true) throw new Error('Akun runner belum diberi izin bot.');
     if (trigger === 'manual') await requireAdmin(db, uid);
     const settingsSnapshot = await db.collection(BOT_COLLECTIONS.settings).doc('main').get();
     const stored = settingsSnapshot.data();
     const settings = validateSettings(Object.fromEntries(Object.keys(DEFAULT_BOT_SETTINGS).map(key => [key, stored?.[key] ?? DEFAULT_BOT_SETTINGS[key]])));
+    // Also covers old saved settings that enabled immediate publication. Applying
+    // this before scheduling prevents the old hourly auto-publish catch-up loop.
+    if (requireEditorialReview) settings.autoPublish = false;
     const autoPublish = settings.enabled && settings.autoPublish;
     const day = jakartaDay(now());
     const dailyRef = db.collection(BOT_COLLECTIONS.daily).doc(day);

@@ -299,3 +299,18 @@ test('AdSense publisher matches ads.txt and is present once in every public HTML
     assert.ok(head.includes(`client=ca-pub-${publisher}`));
   }
 });
+
+test('AI assistance is disclosed in the initial article HTML without claiming a manual review', async () => {
+  const automated = { ...post, bot: { generatedAt: post.publishedAt }, sources: [{ title: 'Sumber asli', publisher: 'Penerbit', url: 'https://example.com/original' }, { title: 'Unsafe', url: 'javascript:alert(1)' }] };
+  const res = await page(`/blog/${post.id}`, { reader: { post: async () => automated } });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body, /disusun dengan bantuan AI/);
+  assert.match(res.body, /Dikelola oleh/);
+  assert.match(res.body, /href="\/about#editorial"/);
+  assert.match(res.body, /href="https:\/\/example.com\/original"/);
+  assert.doesNotMatch(res.body, /javascript:alert/);
+  assert.doesNotMatch(res.body, /telah diverifikasi|telah ditinjau/);
+  assert.doesNotMatch(res.body, /noindex/);
+  assert.doesNotMatch((await page(`/blog/${post.id}`)).body, /disusun dengan bantuan AI/);
+  for (const path of ['/', '/blog', '/about', '/contact']) assert.ok((await page(path)).body.includes('href="/blog/kebijakan-privasi"'));
+});

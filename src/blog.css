@@ -327,6 +327,15 @@
 .editor-form #post-body { min-height: 300px; margin-bottom: 12px; }
 .editor-body-help { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; color: var(--paper-muted); font-size: 14px; }
 .editor-save-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 28px; }
+.editorial-review { padding: 24px; margin-bottom: 24px; background: var(--editor-ground); }
+.editorial-review h3 { font: 600 20px/1.4 var(--body); }
+.editorial-review p { margin-block: 12px 16px; font-size: 16px; }
+.editorial-review .bot-check { align-items: start; }
+.article-byline { margin-top: 20px; font-size: 16px; }
+.article-byline a, .article-disclosure a { text-decoration: underline; text-underline-offset: 4px; }
+.article-disclosure { background: var(--field); padding: 20px 24px; margin-top: 24px; font-size: 16px; }
+.article-disclosure p { max-width: 72ch; }
+.article-disclosure a { display: inline-block; margin-top: 8px; }
 .editor-delete { margin-top: 36px; }
 .editor-delete button { color: var(--editor-error); }
 .editor-preview { min-height: 400px; padding-block: 16px 32px; }
