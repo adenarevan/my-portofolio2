@@ -1,7 +1,8 @@
 import { arrayUnion, collection, doc, documentId, endBefore, getDoc, getDocs, limit, limitToLast, onSnapshot, orderBy, query, runTransaction, serverTimestamp, startAfter, Timestamp, where } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, useLocalEmulators } from './firebase';
 import { bodyText } from './richText';
-import { BLOG_PAGE_SIZE, decodePostCursor, encodePostCursor, postSearchTokens, searchWords } from './blogSearch';
+import { BLOG_PAGE_SIZE, decodePostCursor, encodePostCursor, loadArchivePage, postSearchTokens, searchWords } from './blogSearch';
+import { createPublicBlogReader } from './publicBlogReader';
 import { articleSlug, resolveArticle, validArticleSlug } from './articleUrls';
 
 export const POST_LIMITS = { title: 140, excerpt: 320, body: 50000, tag: 40, slug: 160, metaDescription: 160 };
@@ -31,6 +32,15 @@ export async function loadPublishedPosts(cursor = null, { tag = '', search = '',
   const docs = before && parsed ? snapshot.docs.slice(-BLOG_PAGE_SIZE) : snapshot.docs.slice(0, BLOG_PAGE_SIZE);
   const hasMore = before && parsed ? true : snapshot.size > BLOG_PAGE_SIZE;
   return { posts: docs.map(postFromDocument), cursor: docs.at(-1) || null, firstCursor: encodePostCursor(docs[0]), lastCursor: encodePostCursor(docs.at(-1)), hasMore, hasPrevious: before && parsed ? snapshot.size > BLOG_PAGE_SIZE : Boolean(parsed) };
+}
+
+export async function loadNumberedArchive(page) {
+  if (page === 1) return loadPublishedPosts();
+  const reader = createPublicBlogReader({ env: import.meta.env, useEmulator: useLocalEmulators });
+  const result = await loadArchivePage(reader, page);
+  return { ...result, posts: result.posts.map(post => ({
+    ...post, publishedAt: post.publishedAt ? Timestamp.fromDate(new Date(post.publishedAt)) : null,
+  })) };
 }
 
 export async function loadBlogTopics() {

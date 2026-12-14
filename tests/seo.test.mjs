@@ -103,6 +103,20 @@ test('Initial article HTML contains article metadata and visible content before 
   assert.match(res.body, /src="\/assets\/app.js"/);
 });
 
+test('Source links and article sections remain readable in the original HTML', async () => {
+  const url = 'https://example.org/report';
+  const linkedPost = { ...post, sources: [{ url, publisher: 'Penerbit', title: 'Laporan' }],
+    body: 'tiptap:v1:' + JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Perhitungan kursi' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Laporan', marks: [{ type: 'link', attrs: { href: url } }] }] },
+    ] }),
+  };
+  const res = await page(`/blog/${post.id}`, { reader: { post: async () => linkedPost } });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body, /<h2[^>]*>Perhitungan kursi<\/h2>/);
+  assert.equal(res.body.split(`href="${url}"`).length - 1, 1);
+});
+
 test('Initial homepage shows the actual first screen without a splash or hidden SEO summary', async () => {
   const template = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const res = await page('/', { getTemplate: async () => template });
@@ -172,6 +186,40 @@ test('Search variants have noindex and share the clean blog canonical', async ()
   const res = await page('/api/page?path=/blog&q=React');
   assert.match(res.body, /name="robots" content="noindex, follow"/);
   assert.match(res.body, /rel="canonical" href="https:\/\/www.myadenarevan.site\/blog"/);
+});
+
+test('Archive links reach every article in order without JavaScript and use clean canonical URLs', async () => {
+  const articles = Array.from({ length: 27 }, (_, i) => ({ ...post, slug: `artikel-${i + 1}` }));
+  const reader = { posts: async ({ offset, limit }) => articles.slice(offset, offset + limit) };
+  const visited = [];
+  let url = '/blog';
+  for (let number = 1; number <= 3; number++) {
+    const canonical = number === 1 ? '/blog' : `/blog?page=${number}`;
+    assert.equal(url, canonical);
+    const res = await page(`/api/page?path=/blog&${new URL(url, siteUrl).searchParams}&utm_source=test`, { reader });
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.includes(`rel="canonical" href="${siteUrl}${canonical}"`));
+    assert.ok(res.body.includes(`property="og:url" content="${siteUrl}${canonical}"`));
+    assert.doesNotMatch(res.body, /noindex/);
+    if (number > 1) assert.ok(res.body.includes(`href="${number === 2 ? '/blog' : '/blog?page=2'}">Sebelumnya`));
+    const links = [...res.body.matchAll(/<h2><a href="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(links.length, 9);
+    visited.push(...links);
+    url = res.body.match(/<a href="([^"]+)">Berikutnya<\/a>/)?.[1];
+  }
+  assert.equal(url, undefined);
+  assert.deepEqual(visited, articles.map(articlePath));
+  for (const query of ['page=4', 'page=0', 'page=-1', 'page=2.5', 'page=2&page=3']) {
+    const res = await page(`/blog?${query}`, { reader });
+    assert.equal(res.statusCode, 404);
+    assert.match(res.headers['X-Robots-Tag'], /noindex/);
+  }
+  assert.ok((await page('/blog?page=1', { reader })).body.includes(`rel="canonical" href="${siteUrl}/blog"`));
+  for (const variant of ['tag=sains', 'q=teknologi', 'after=123.000000000_old']) {
+    const res = await page(`/blog?page=2&${variant}`, { reader });
+    assert.match(res.headers['X-Robots-Tag'], /noindex/);
+    assert.ok(res.body.includes(`rel="canonical" href="${siteUrl}/blog"`));
+  }
 });
 
 test('Sitemap paginates public posts and uses real modification times', async () => {

@@ -1,6 +1,6 @@
 # Arsip blog dan pendamping artikel
 
-Blog publik memakai sembilan artikel per halaman. Tombol Sebelumnya/Berikutnya menggunakan cursor tanggal publikasi **dan ID dokumen**, sehingga artikel dengan timestamp yang sama tetap stabil. URL menyimpan kata kunci, topik dan batas halaman; refresh atau tombol kembali browser mempertahankan pencarian. Satu pembacaan mengambil paling banyak sepuluh dokumen, termasuk satu untuk memastikan apakah masih ada halaman berikutnya. Arsip tidak diunduh seluruhnya ke browser.
+Blog publik menampilkan sembilan artikel per halaman, diurutkan menurut tanggal publikasi dan ID dokumen. Tautan Sebelumnya/Berikutnya membuka `/blog`, `/blog?page=2`, dan seterusnya. Server menyajikan daftar dan tautan dalam HTML. Halaman bernomor memakai offset dan mengambil hingga sepuluh hasil untuk mengetahui apakah masih ada halaman berikutnya. Pencarian dan filter topik menyimpan kata kunci, topik, dan cursor di URL agar hasil yang sama bisa dibuka kembali.
 
 Pencarian memakai kata/prefix pada **judul dan topik**, bukan isi lengkap. Teks dinormalisasi ke huruf kecil dan aksen dihapus. Minimal dua karakter; maksimal enam kata pencarian, dicocokkan sebagai OR, diurutkan dari publikasi terbaru. Array `searchTokens` dibatasi 240 entri. Ini memakai query Firestore Standard yang sudah ada tanpa layanan pencarian berbayar. Rujukan: [query array dan batas](https://firebase.google.com/docs/firestore/query-data/queries), [cursor pagination](https://firebase.google.com/docs/firestore/query-data/query-cursors).
 

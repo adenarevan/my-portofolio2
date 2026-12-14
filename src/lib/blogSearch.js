@@ -1,5 +1,20 @@
 // Small, bounded keyword index for title/topic search on Firebase Spark.
 export const BLOG_PAGE_SIZE = 9;
+export const archivePagePath = page => page > 1 ? `/blog?page=${page}` : '/blog';
+export const isArchiveVariant = params => ['q', 'tag', 'before', 'after'].some(key => params.has(key));
+
+export function archivePageNumber(params) {
+  const page = params.get('page');
+  if (page === null) return 1;
+  if (params.getAll('page').length !== 1 || !/^[1-9]\d{0,5}$/.test(page) || Number(page) > 100000) return null;
+  return Number(page);
+}
+
+export async function loadArchivePage(reader, page) {
+  const rows = await reader.posts({ offset: (page - 1) * BLOG_PAGE_SIZE, limit: BLOG_PAGE_SIZE + 1 });
+  return { posts: rows.slice(0, BLOG_PAGE_SIZE), hasPrevious: page > 1, hasMore: rows.length > BLOG_PAGE_SIZE };
+}
+
 export const normalizeSearch = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 export const searchWords = value => [...new Set(normalizeSearch(value).filter(word => word.length >= 2))].slice(0, 6);
 export function postSearchTokens(post) {

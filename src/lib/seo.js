@@ -3,6 +3,7 @@ import { articleOutline } from './articleReading.js';
 import { defaultArticleImage } from './articleMedia.js';
 import { bodyText } from './richText.js';
 import { articlePath } from './articleUrls.js';
+import { archivePagePath } from './blogSearch.js';
 
 export const SITE_NAME = profile.name;
 export const DEFAULT_SITE_URL = 'https://www.myadenarevan.site';
@@ -35,11 +36,12 @@ export function isoDate(timestamp) {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-export function pageMetadata({ path = '/', title, description, noIndex = false, post, language = 'id', siteUrl = '' } = {}) {
+export function pageMetadata({ path = '/', title, description, noIndex = false, post, language = 'id', siteUrl = '', archivePage = 1 } = {}) {
   const pathname = (path.split(/[?#]/)[0] || '/').replace(/\/+$/, '') || '/';
   const home = pathname === '/';
   const article = post?.status === 'published' ? post : null;
-  const canonical = absoluteUrl(article ? articlePath(article) : pathname, siteUrl);
+  const canonicalPath = pathname === '/blog' ? archivePagePath(archivePage) : pathname;
+  const canonical = absoluteUrl(article ? articlePath(article) : canonicalPath, siteUrl);
   const image = article && (articleOutline(article.body || '').cover || defaultArticleImage(article));
   const imageUrl = absoluteUrl(image?.src || DEFAULT_IMAGE, siteUrl);
   const imageAlt = image?.alt || (image?.src ? `Sampul artikel ${article.title}` : DEFAULT_IMAGE_ALT);

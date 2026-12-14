@@ -1,11 +1,13 @@
 import { profile, projects, copy } from '../src/components/portfolioContent.js';
-import { bodyText, safeLink } from '../src/lib/richText.js';
+import { safeLink } from '../src/lib/richText.js';
+import PostBody from '../src/components/blog/PostBody.js';
 import { escapeHtml, HOME_DESCRIPTIONS, pageMetadata, renderMetadata, resolveSiteUrl, isoDate } from '../src/lib/seo.js';
-import { resolveFirebaseConfig } from '../src/lib/firebaseConfig.js';
+import { createPublicBlogReader } from '../src/lib/publicBlogReader.js';
+import { archivePageNumber, archivePagePath, isArchiveVariant, loadArchivePage } from '../src/lib/blogSearch.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import HomeHero from '../src/components/HomeHero.js';
-import { articlePath, resolveArticle } from '../src/lib/articleUrls.js';
+import { articlePath } from '../src/lib/articleUrls.js';
 import SitePage from '../src/components/SitePage.js';
 import { sitePage } from '../src/lib/sitePages.js';
 import { articleEditorialInfo } from '../src/lib/editorial.js';
@@ -26,63 +28,7 @@ export function renderHomeContent() {
   return `<div class="initial-home"><a class="skip-link" href="#main">${t.skip}</a>${header}<main id="main">${renderToStaticMarkup(createElement(HomeHero))}<section class="work section-space frame" id="portfolio"><div class="section-heading"><h2>${escapeHtml(t.workTitle)}</h2><p>${escapeHtml(t.workIntro)}</p></div><div class="initial-projects">${projects.map(project => `<article><h3><a href="${escapeHtml(project.url)}">${escapeHtml(project.title)}</a></h3><p>${escapeHtml(project.description.id)}</p></article>`).join('')}</div></section><section class="section-space frame" id="about"><h2>${escapeHtml(t.aboutTitle)}</h2><p>${escapeHtml(t.aboutDescription)}</p></section><section class="section-space frame" id="services"><h2>${t.servicesTitle}</h2><p>${t.servicesIntro}</p></section><section class="section-space frame" id="contact"><h2>${t.contactTitle}</h2><p><a class="text-link" href="mailto:${escapeHtml(profile.email)}">${escapeHtml(profile.email)}</a></p><a class="text-link" href="/blog">Blog</a></section></main></div>`;
 }
 
-function decodeValue(value) {
-  if ('stringValue' in value) return value.stringValue;
-  if ('timestampValue' in value) return value.timestampValue;
-  if ('booleanValue' in value) return value.booleanValue;
-  if (value.arrayValue) return (value.arrayValue.values || []).map(decodeValue);
-  if (value.mapValue) return decodeFields(value.mapValue.fields);
-  return null;
-}
-const decodeFields = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
-const decodePost = document => ({ ...decodeFields(document.fields), id: document.name.split('/').at(-1), documentName: document.name });
-
-// Anonymous REST reads obey the same Firestore rules as public visitors.
-// No service account, admin privileges, authentication cookies, or writes.
-export function createPublicBlogReader({ env = {}, fetchImpl = fetch } = {}) {
-  const config = resolveFirebaseConfig(env);
-  const base = `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents`;
-  async function request(url, options = {}) {
-    if (!config.projectId || !config.apiKey || env.VITE_FIREBASE_EMULATORS === 'true') throw new Error('Public blog is not configured');
-    return fetchImpl(`${url}?key=${encodeURIComponent(config.apiKey)}`, { ...options, signal: AbortSignal.timeout(8000) });
-  }
-  return {
-    async post(key) {
-      return resolveArticle(key, {
-        byId: async id => {
-          const response = await request(`${base}/portfolioPosts/${encodeURIComponent(id)}`);
-          // A missing document and a private draft can both be denied by public rules.
-          if ([403, 404].includes(response.status)) return null;
-          if (!response.ok) throw new Error('Public article unavailable');
-          return decodePost(await response.json());
-        },
-        bySlug: async slug => {
-          const structuredQuery = {
-            from: [{ collectionId: 'portfolioPosts' }],
-            where: { compositeFilter: { op: 'AND', filters: ['status', 'slug'].map(field => ({ fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: field === 'status' ? 'published' : slug } } })) } },
-            limit: 2,
-          };
-          const response = await request(`${base}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }) });
-          if (!response.ok) throw new Error('Public article unavailable');
-          return (await response.json()).filter(row => row.document).map(row => decodePost(row.document));
-        },
-      });
-    },
-    async posts({ limit = 9, cursor = null, sitemap = false } = {}) {
-      const structuredQuery = {
-        from: [{ collectionId: 'portfolioPosts' }],
-        where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'published' } } },
-        orderBy: [{ field: { fieldPath: 'publishedAt' }, direction: 'DESCENDING' }, { field: { fieldPath: '__name__' }, direction: 'DESCENDING' }],
-        limit: Math.min(20, limit),
-        ...(sitemap ? { select: { fields: ['status', 'slug', 'publishedAt', 'updatedAt'].map(fieldPath => ({ fieldPath })) } } : {}),
-        ...(cursor ? { startAt: { values: [{ timestampValue: cursor.publishedAt }, { referenceValue: cursor.documentName }], before: false } } : {}),
-      };
-      const response = await request(`${base}:runQuery`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }) });
-      if (!response.ok) throw new Error('Public blog unavailable');
-      return (await response.json()).filter(row => row.document).map(row => decodePost(row.document)).filter(post => post.status === 'published');
-    },
-  };
-}
+export { createPublicBlogReader };
 
 export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader({ env }), getTemplate } = {}) {
   return async (request, response) => {
@@ -101,9 +47,20 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
         content = renderToStaticMarkup(createElement(SitePage, { kind }));
       } else if (path === '/blog') {
         options.title = 'Blog'; options.description = 'Berita dan catatan tentang perkembangan nasional, dunia, teknologi, dan kehidupan sehari-hari.';
-        options.noIndex = ['q', 'tag', 'after', 'before', 'page'].some(key => url.searchParams.has(key));
-        const posts = await reader.posts();
-        content = `<main class="blog-page frame"><h1>Berita &amp; catatan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}<a href="/">Kembali ke portofolio</a></main>`;
+        options.noIndex = isArchiveVariant(url.searchParams);
+        const page = options.noIndex ? 1 : archivePageNumber(url.searchParams);
+        if (!page) status = 404;
+        else {
+          options.archivePage = page;
+          if (page > 1) options.title = `Blog · Halaman ${page}`;
+          const { posts, hasMore } = await loadArchivePage(reader, page);
+          if (page > 1 && !posts.length) status = 404;
+          const links = [];
+          if (page > 1) links.push(`<a href="${archivePagePath(page - 1)}">Sebelumnya</a>`);
+          if (hasMore && !options.noIndex) links.push(`<a href="${archivePagePath(page + 1)}">Berikutnya</a>`);
+          const navigation = links.length ? `<nav aria-label="Halaman tulisan">${links.join(' ')}</nav>` : '';
+          content = `<main class="blog-page frame"><h1>Berita &amp; catatan</h1><p>${escapeHtml(options.description)}</p>${posts.map(post => `<article><h2><a href="${articlePath(post)}">${escapeHtml(post.title)}</a></h2><p>${escapeHtml(post.excerpt)}</p></article>`).join('')}${navigation}<a href="/">Kembali ke portofolio</a></main>`;
+        }
       } else if (/^\/blog\/[^/]+$/.test(path)) {
         const post = await reader.post(path.slice('/blog/'.length));
         if (post) {
@@ -119,9 +76,13 @@ export function createSeoPageHandler({ env = {}, reader = createPublicBlogReader
           options.path = canonicalPath;
           options.post = post;
           const editorial = articleEditorialInfo(post);
-          const sources = (Array.isArray(post.sources) ? post.sources : []).filter(source => /^https?:\/\//.test(safeLink(source.url) || ''));
+          const articleBody = renderToStaticMarkup(createElement(PostBody, { body: post.body || '', anchors: true }));
+          const sources = (Array.isArray(post.sources) ? post.sources : []).filter(source => {
+            const href = safeLink(source?.url);
+            return /^https?:\/\//.test(href || '') && !articleBody.includes(`href="${escapeHtml(href)}"`);
+          });
           const sourceLinks = sources.length ? `<section><h2>Rujukan sumber asli</h2><ul>${sources.map(source => `<li><a href="${escapeHtml(safeLink(source.url))}" rel="noopener noreferrer">${escapeHtml(source.publisher)}: ${escapeHtml(source.title)}</a></li>`).join('')}</ul></section>` : '';
-          content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>${editorial.byline} <a href="/about">${escapeHtml(profile.name)}</a></p>${editorial.disclosure ? `<div class="article-disclosure"><p>${escapeHtml(editorial.disclosure)}</p><a href="${editorial.processUrl}">${editorial.process}</a></div>` : ''}${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${bodyText(post.body || '').split(/\n\s*\n/).filter(Boolean).map(text => `<p>${escapeHtml(text)}</p>`).join('')}${sourceLinks}</article><a href="/blog">Kembali ke blog</a></main>`;
+          content = `<main class="article-page frame"><article><h1>${escapeHtml(post.title)}</h1><p>${editorial.byline} <a href="/about">${escapeHtml(profile.name)}</a></p>${editorial.disclosure ? `<div class="article-disclosure"><p>${escapeHtml(editorial.disclosure)}</p><a href="${editorial.processUrl}">${editorial.process}</a></div>` : ''}${post.excerpt ? `<p>${escapeHtml(post.excerpt)}</p>` : ''}${articleBody}${sourceLinks}</article><a href="/blog">Kembali ke blog</a></main>`;
         } else status = 404;
       } else if (['/login', '/admin', '/admin/bot'].includes(path)) {
         options = { ...options, title: path === '/login' ? 'Masuk untuk menulis' : 'Editor blog', description: 'Ruang pribadi pengelola blog Adena Reis Vanrika.', noIndex: true };
