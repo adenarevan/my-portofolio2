@@ -18,6 +18,12 @@ Empat belas artikel diperbarui langsung pada dokumen asal di Firestore. URL dan 
 | Kurs rupiah, BBM, dan pabrik baterai | Perhitungan memakai angka dengan tanggal acuan. Artikel kurs membandingkan selisih Rp26 antara dua seri pada 3 Desember. Artikel energi membedakan harga yang diumumkan, akhir masa kebijakan, kapasitas pabrik, dan target ekspansi. [JISDOR](https://www.bi.go.id/id/statistik/informasi-kurs/jisdor/Default.aspx) · [ESDM](https://www.esdm.go.id/id/media-center/arsip-berita/resmikan-pabrik-baterai-di-karawang-presiden-prabowo-pabrik-sudah-berdiri-produk-sudah-ada) |
 | Sidang MPR dan Warren Buffett | Berita MPR memuat hasil serta dokumen pelantikan. Artikel Berkshire memisahkan tanggal keputusan dewan, tanggal efektif pergantian CEO, dan pergantian ketua dewan. [Sekretariat Negara](https://www.setneg.go.id/baca/index/presiden_prabowo_hadiri_pelantikan_andi_amran_sulaiman_sebagai_wapres_sisa_masa_jabatan_2024_2029) · [Berkshire Hathaway](https://www.berkshirehathaway.com/news/dec0126.pdf) |
 
+### Catatan pengujian arsip
+
+Setelah 14 revisi dan penarikan sembilan berita, uji HTML pada domain produksi mencapai 36 dokumen blog dalam empat halaman, termasuk kebijakan privasi. Setiap artikel yang direvisi menampilkan tautan rujukan yang diperiksa di HTML awal. Kesembilan URL draf memberikan HTTP 404 dan keluar dari sitemap. Pengukuran itu dilakukan sebelum studi kasus berikut diterbitkan. [Studi kasus dan cara mengulang pengujian](https://www.myadenarevan.site/blog/menguji-arsip-blog-tanpa-javascript-dari-sitemap-ke-artikel-terakhir)
+
+Setelah penambahan studi kasus, terdapat 37 dokumen publik, termasuk kebijakan privasi. Daftar filter diselaraskan dengan 14 topik yang memiliki tulisan terbit.
+
 ### Artikel yang dikembalikan ke draf
 
 Isi dan riwayat terbit tersimpan pada dokumen asal. Editor dapat memperbarui dan menerbitkan kembali artikel pada URL yang sama.
